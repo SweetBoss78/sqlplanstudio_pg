@@ -36,8 +36,10 @@ def private_values():
         if len(value) >= MINIMUM_LENGTH and value.lower() not in PUBLIC_VALUES:
             values.setdefault(value, label)
 
-    for name in ('db.env', 'telegram.env', 'ai_api_keys.key'):
-        path = ROOT / name
+    # The parent folder is optional: it is read only while this project still sits inside a workspace.
+    for path in (folder / name for folder in (ROOT, ROOT.parent)
+                 for name in ('db.env', 'telegram.env', 'ai_api_keys.key')):
+        name = path.name
         if not path.is_file():
             continue
         for line in path.read_text(encoding='utf-8-sig', errors='replace').splitlines():

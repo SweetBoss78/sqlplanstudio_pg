@@ -1,13 +1,24 @@
-__pycache__/
-*.pyc
+# Environment and build output
 .venv/
 build/
 dist/
+__pycache__/
+*.pyc
+
+# Local settings, credentials and execution logs
 sqlplanstudio_for_pg/data/
 sqlplanstudio_for_pg/logs/
-db_connections.json
-ai_profiles.json
-ui_settings.json
 *.env
 *.key
 packaging/private_words.txt
+
+# Working notes that are not published
+/AGENTS.md
+/DialogHistory/
+/sqlplanstudio_for_pg/*.md
+/sqlplanstudio_for_pg/docs/*
+!/sqlplanstudio_for_pg/docs/windows_distribution.md
+/sqlplanstudio_for_pg/resources/README.md
+/sqlplanstudio_for_pg/resources/basicinfoinput.xml
+/sqlplanstudio_for_pg/resources/sample_plan.txt
+/packaging/github/

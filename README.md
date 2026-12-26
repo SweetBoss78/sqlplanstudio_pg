@@ -35,8 +35,7 @@
 Python 3.14가 필요합니다.
 
 ```
-python -m venv .venv
-.venv\Scripts\python.exe -m pip install -r sqlplanstudio_for_pg/requirements.txt
+setup_sqlplanstudio.bat
 run_sqlplanstudio.bat
 ```
 

@@ -14,8 +14,7 @@ Installed license files are kept in the `_internal/*.dist-info` folders of the p
 | psycopg, psycopg-binary | 3.3.6 | LGPL-3.0-only | https://pypi.org/project/psycopg/3.3.6/#files |
 | markdown-it-py | 4.2.0 | MIT | https://pypi.org/project/markdown-it-py/4.2.0/#files |
 | mdurl | 0.1.2 | MIT | https://pypi.org/project/mdurl/0.1.2/#files |
-| NumPy | 2.5.3 | BSD-3-Clause and others | https://pypi.org/project/numpy/2.5.3/#files |
-| tzdata | 2026.5 | Apache-2.0 | https://pypi.org/project/tzdata/2026.5/#files |
+| tzdata | 2026.6 | Apache-2.0 | https://pypi.org/project/tzdata/2026.6/#files |
 | PyInstaller bootloader | 6.22.3 | GPL-2.0-or-later with exception | https://pypi.org/project/pyinstaller/6.22.3/#files |
 | D2Coding font | - | OFL-1.1 | `resources/fonts/OFL.txt` |
 | Tabler Icons | - | MIT | `resources/tabler/LICENSE` |

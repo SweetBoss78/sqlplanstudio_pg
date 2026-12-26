@@ -1,13 +1,13 @@
 # -*- mode: python ; coding: utf-8 -*-
 """Allowlist-based onedir build. Never collect application data or logs."""
 from pathlib import Path
-import json
 import sys
 from PyInstaller.utils.hooks import copy_metadata
 
 root = Path(SPECPATH)
 sys.path.insert(0, str(root / 'packaging'))
 from build_info import DIST_NAME, windows_version_info
+from public_form import public_form
 resources = root / 'sqlplanstudio_for_pg' / 'resources'
 destination = 'sqlplanstudio_for_pg/resources'
 datas = []
@@ -21,17 +21,11 @@ for name in ('sample_queries.xml', 'sql_check_list_setting.json', 'sql_rewrite_p
     datas.append((str(resources / name), destination))
 
 # Report form definitions may contain developer-specific default values.
-form = json.loads((resources / 'basicinfoinput.json').read_text(encoding='utf-8'))
-for field in form['fields']:
-    if field['id'] in ('module_name', 'program_name', 'sql_map_id', 'schema',
-                       'schema_name', 'requester', 'tuner', 'tuning_summary'):
-        field.pop('default', None)
-    if field['id'] == 'system_name':
-        field['default'] = ''
+form = public_form((resources / 'basicinfoinput.json').read_text(encoding='utf-8'))
 staging = root / 'build' / 'sqlplanstudio_defaults'
 staging.mkdir(parents=True, exist_ok=True)
 form_path = staging / 'basicinfoinput.json'
-form_path.write_text(json.dumps(form, ensure_ascii=False, indent=2), encoding='utf-8')
+form_path.write_text(form, encoding='utf-8')
 datas.append((str(form_path), destination))
 datas.extend([(str(root / 'common' / 'locales'), 'common/locales'),
               (str(root / 'common' / 'resources'), 'common/resources'),
