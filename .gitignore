@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.venv/
+build/
+dist/
+sqlplanstudio_for_pg/data/
+sqlplanstudio_for_pg/logs/
+db_connections.json
+ai_profiles.json
+ui_settings.json
+*.env
+*.key
+packaging/private_words.txt

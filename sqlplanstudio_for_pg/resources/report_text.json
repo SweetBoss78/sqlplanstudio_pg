@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "messages": {
+    "precautions": {
+      "en": "Precautions", "ko": "주의 사항", "ja": "注意事項", "zh_CN": "注意事项"
+    },
+    "precaution_1": {
+      "ko": "다이나믹 SQL의 경우에는 상황에 따라 다를 수 있습니다. 다이나믹 조건이 매우 다양하다면 적용전에 추가 문의주세요.",
+      "en": "Results may vary with dynamic SQL. If dynamic conditions vary widely, please consult us before applying the changes.",
+      "ja": "動的SQLでは条件によって結果が異なる場合があります。動的条件が多岐にわたる場合は、適用前に追加でご相談ください。",
+      "zh_CN": "动态SQL的效果可能因情况而异。如果动态条件非常多样，请在应用前进一步咨询。"
+    },
+    "precaution_2": {
+      "ko": "실행 조건 값의 데이터 분포에 따라 개선안이 효과가 없을 수 있습니다. 실제 실행 조건에 따른 데이터 분포가 많이 차이난다면 적용전에 문의주세요.",
+      "en": "The improvement may be ineffective for different filter-value distributions. If actual execution conditions have substantially different data distributions, please consult us before applying the changes.",
+      "ja": "実行条件値のデータ分布によって改善案が有効でない場合があります。実際の条件で分布が大きく異なる場合は、適用前にご相談ください。",
+      "zh_CN": "优化方案可能因执行条件值的数据分布而无效。如果实际执行条件的数据分布差异较大，请在应用前咨询。"
+    },
+    "precaution_3": {
+      "ko": "SQL 변경이 많이 발생하는 경우에는 변경 전과 변경 후의 데이터 처리 결과가 동일한지 추가 검토후 반영해주세요.",
+      "en": "When SQL changes are substantial, further verify that the data-processing results are identical before applying the changes.",
+      "ja": "SQLの変更が多い場合は、変更前後のデータ処理結果が同じであることを追加で確認してから反映してください。",
+      "zh_CN": "SQL变更较多时，请进一步确认变更前后的数据处理结果一致后再应用。"
+    },
+    "precaution_4": {
+      "ko": "현재 문서의 튜닝안을 다른 SQL에도 복사해서 반영하지 않도록 주의해 주세요.(다른 SQL은 오히려 성능이 저하될 수 있습니다.)",
+      "en": "Do not copy the tuning changes in this document to other SQL statements; doing so may reduce their performance.",
+      "ja": "本書のチューニング案を他のSQLにそのままコピーして適用しないでください。他のSQLでは逆に性能が低下する場合があります。",
+      "zh_CN": "请勿将本文档中的调优方案直接复制到其他SQL中应用，否则可能导致其他SQL性能下降。"
+    },
+    "title": {
+      "en": "SQL Tuning Report",
+      "ko": "튜닝결과서",
+      "ja": "SQL チューニング報告書",
+      "zh_CN": "SQL 调优报告"
+    },
+    "basic": {
+      "en": "Basic Information",
+      "ko": "기본정보",
+      "ja": "基本情報",
+      "zh_CN": "基本信息"
+    },
+    "analysis": {
+      "en": "Performance Analysis and Improvements",
+      "ko": "성능 분석 및 개선",
+      "ja": "性能分析と改善",
+      "zh_CN": "性能分析与优化"
+    },
+    "rationale": {
+      "en": "Improvement Rationale",
+      "ko": "성능 개선 사유",
+      "ja": "性能改善の理由",
+      "zh_CN": "性能优化事由"
+    },
+    "causes": {
+      "en": "Degradation Causes",
+      "ko": "성능 저하 원인",
+      "ja": "性能低下の原因",
+      "zh_CN": "性能下降原因"
+    },
+    "improvements": {
+      "en": "Improvement Methods",
+      "ko": "성능 개선 방법",
+      "ja": "性能改善の方法",
+      "zh_CN": "性能优化方法"
+    },
+    "before": {
+      "en": "Before: SQL and Execution Plan",
+      "ko": "개선전 SQL과 실행계획",
+      "ja": "改善前の SQL と実行計画",
+      "zh_CN": "优化前 SQL 与执行计划"
+    },
+    "after": {
+      "en": "After: SQL and Execution Plan",
+      "ko": "개선후 SQL과 실행계획",
+      "ja": "改善後の SQL と実行計画",
+      "zh_CN": "优化后 SQL 与执行计划"
+    },
+    "sql": {
+      "en": "SQL",
+      "ko": "SQL",
+      "ja": "SQL",
+      "zh_CN": "SQL"
+    },
+    "plan": {
+      "en": "Execution Plan",
+      "ko": "실행계획",
+      "ja": "実行計画",
+      "zh_CN": "执行计划"
+    },
+    "reference": {
+      "en": "Reference Information",
+      "ko": "참고정보",
+      "ja": "参考情報",
+      "zh_CN": "参考信息"
+    },
+    "sql_changes": {
+      "en": "SQL Changes (Including Hints)",
+      "ko": "SQL 변경(힌트 포함)",
+      "ja": "SQL の変更（ヒントを含む）",
+      "zh_CN": "SQL 修改（含提示）"
+    },
+    "indexes": {
+      "en": "Indexes",
+      "ko": "인덱스",
+      "ja": "インデックス",
+      "zh_CN": "索引"
+    },
+    "other": {
+      "en": "Other",
+      "ko": "기타",
+      "ja": "その他",
+      "zh_CN": "其他"
+    },
+    "none": {
+      "en": "Not applicable",
+      "ko": "해당없음",
+      "ja": "該当なし",
+      "zh_CN": "不适用"
+    },
+    "after_reference": {
+      "en": "See '4. {section}'.",
+      "ko": "'4. {section}'을 참고해주세요.",
+      "ja": "「4. {section}」を参照してください。",
+      "zh_CN": "请参阅“4. {section}”。"
+    },
+    "unobserved": {
+      "en": "Not observed",
+      "ko": "미관측",
+      "ja": "未観測",
+      "zh_CN": "未观测"
+    },
+    "seconds": {
+      "en": "{value} sec",
+      "ko": "{value}초",
+      "ja": "{value}秒",
+      "zh_CN": "{value}秒"
+    },
+    "cause": {
+      "en": "Plan Line {line} ({operation}): time {time}; I/O {buffers}.",
+      "ko": "Plan Line {line} ({operation})에서 시간은 {time}, I/O는 {buffers}입니다.",
+      "ja": "Plan Line {line} ({operation}) の実行時間は {time}、I/O は {buffers} です。",
+      "zh_CN": "Plan Line {line} ({operation})：执行时间 {time}，I/O {buffers}。"
+    }
+  }
+}

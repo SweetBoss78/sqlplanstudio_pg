@@ -1,0 +1,150 @@
+"""Editable SQL checklist configuration; no AI or DB requests."""
+
+import json
+import os
+from pathlib import Path
+import tempfile
+import re
+from copy import deepcopy
+from urllib.parse import urlsplit
+
+from .sql_check_prompts import CHECK_GROUPS, FIXED_CHOICES
+
+
+from ..paths import editable_resource_path
+
+CHECKLIST_PATH = editable_resource_path("sql_check_list_setting.json")
+OPTION_ORDER = ('점검 필요', '점검 통과', '해당 없음', '판단 불가')
+CHECK_LEVELS = ('필수', '권장')
+IMPACT_TYPES = ('성능', '정합')
+
+
+
+class ChecklistError(ValueError):
+    pass
+
+
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ChecklistError(f"중복된 JSON 속성: {key}")
+        result[key] = value
+    return result
+
+
+def parse_checklist(text: str) -> dict:
+    """Validate version 5/6 question files without dropping user edits."""
+    try:
+        data = json.loads(text, object_pairs_hook=_unique_object)
+    except json.JSONDecodeError as error:
+        raise ChecklistError(f'JSON {error.lineno}행 {error.colno}열: {error.msg}') from None
+    if not isinstance(data, dict):
+        raise ChecklistError('체크리스트는 JSON 객체여야 합니다.')
+    if 'questions' not in data:
+        raise ChecklistError('Legacy checklist format: use a version 5 or 6 questions file; the original backup is preserved.')
+    if set(data) - {'version', 'option_order', 'questions'}:
+        raise ChecklistError('새 체크리스트에는 version·option_order·questions만 사용할 수 있습니다.')
+    version = data.get('version', 5)
+    if type(version) is not int or version not in (5, 6):
+        raise ChecklistError('질문 파일의 version은 5 또는 6이어야 합니다.')
+    if data.get('option_order') != list(OPTION_ORDER):
+        raise ChecklistError('선택지 순서는 점검 필요 → 점검 통과 → 해당 없음 → 판단 불가로 고정합니다.')
+    questions = data.get('questions')
+    if not isinstance(questions, dict) or not questions:
+        raise ChecklistError('questions에 점검 항목을 입력하세요.')
+    allowed = {'type', 'title', 'check_level', 'impact_types', 'required_input',
+               'question', 'options', 'auto_check', 'skip_reason', 'learning_url'}
+    for identifier, item in questions.items():
+        if not re.fullmatch(r'[A-Z][A-Z0-9_]*', identifier):
+            raise ChecklistError(f'올바르지 않은 규칙 ID: {identifier}')
+        if not isinstance(item, dict) or set(item) - allowed:
+            raise ChecklistError(f'{identifier}: 지원하지 않는 항목 속성입니다.')
+        for key in ('title', 'required_input', 'question'):
+            if not isinstance(item.get(key), str) or not item[key].strip():
+                raise ChecklistError(f'{identifier}: {key}에는 내용이 필요합니다.')
+        if item.get('type') != 'choice' or item.get('check_level') not in CHECK_LEVELS:
+            raise ChecklistError(f'{identifier}: type은 choice, 구분은 필수 또는 권장이어야 합니다.')
+        impacts = item.get('impact_types')
+        if (not isinstance(impacts, list) or not impacts
+                or any(not isinstance(value, str) or value not in IMPACT_TYPES for value in impacts)
+                or len(set(impacts)) != len(impacts)):
+            raise ChecklistError(f'{identifier}: 유형은 성능·정합 중 하나 이상이며 중복할 수 없습니다.')
+        options = item.get('options')
+        if not isinstance(options, list) or len(options) != len(OPTION_ORDER):
+            raise ChecklistError(f'{identifier}: 고정된 선택지 4개가 필요합니다.')
+        for label, option in zip(OPTION_ORDER, options):
+            if (not isinstance(option, dict) or set(option) != {'key', 'description'}
+                    or option.get('key') != label or not isinstance(option.get('description'), str)
+                    or not option['description'].strip()):
+                raise ChecklistError(f'{identifier}: 선택지 이름·순서와 설명을 확인하세요.')
+        enabled = item.get('auto_check', True)
+        if type(enabled) is not bool:
+            raise ChecklistError(f'{identifier}: auto_check는 true 또는 false이어야 합니다.')
+        if 'skip_reason' in item and not isinstance(item['skip_reason'], str):
+            raise ChecklistError(f'{identifier}: 제외 사유는 문자열이어야 합니다.')
+        if not enabled and not item.get('skip_reason', '').strip():
+            raise ChecklistError(f'{identifier}: 자동 점검을 끄면 제외 사유가 필요합니다.')
+        url = item.get('learning_url', '')
+        if not isinstance(url, str):
+            raise ChecklistError(f'{identifier}: 학습 자료 링크는 문자열이어야 합니다.')
+        if url:
+            try:
+                parsed = urlsplit(url)
+                valid = (parsed.scheme == 'https' and bool(parsed.hostname)
+                         and not parsed.username and not parsed.password
+                         and not any(character.isspace() or ord(character) < 32 for character in url))
+                parsed.port
+            except ValueError:
+                valid = False
+            if not valid:
+                raise ChecklistError(f'{identifier}: 올바른 HTTPS 학습 자료 링크를 입력하세요.')
+    data['version'] = version
+    return data
+
+
+def load_checklist_common() -> dict:
+    """Assemble built-in prompts, answer definitions, and check groups."""
+    choices = deepcopy(list(FIXED_CHOICES)) + [{'id': 'skipped', 'label': '점검 제외',
+                                     'description': '자동 점검이 꺼져 있어 AI에 보내지 않는 항목입니다.'}]
+    return {'choices': choices, 'groups': dict(CHECK_GROUPS)}
+
+
+def load_checklist_config() -> dict:
+    """Build runtime configuration with application-owned common settings."""
+    data = parse_checklist(load_checklist_text())
+    data.update(load_checklist_common())
+    sections = [{'id': key, 'title': title, 'items': []} for key, title in CHECK_GROUPS.items()]
+    for identifier, source in data['questions'].items():
+        item = dict(deepcopy(source), id=identifier)
+        sections[0 if item['check_level'] == CHECK_LEVELS[0] else 1]['items'].append(item)
+    data['sections'] = [section for section in sections if section['items']]
+    return data
+
+
+def load_checklist_text(path: Path = CHECKLIST_PATH) -> str:
+    try:
+        return path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeError):
+        raise ChecklistError("체크리스트 JSON 파일을 읽을 수 없습니다.") from None
+
+
+def save_checklist(text: str, *, original: str, path: Path = CHECKLIST_PATH) -> None:
+    parse_checklist(text)
+    if load_checklist_text(path) != original:
+        raise ChecklistError('파일이 외부에서 변경되었습니다. 창을 다시 열어 확인하세요.')
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix='.sql-checklist-', delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(text.encode('utf-8'))
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    except OSError:
+        raise ChecklistError('체크리스트를 저장할 수 없습니다.') from None
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+

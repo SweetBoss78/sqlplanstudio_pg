@@ -1,0 +1,1011 @@
+<?xml version="1.0" encoding="utf-8"?>
+<samples>
+  <sample id="1" name="샘플1" label_key="sample.1">
+    <sql><![CDATA[EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
+SELECT  COUNT(t1.ord_no) ord_cnt
+FROM    startdbpg.tr_ord_big t1
+WHERE   TO_CHAR(t1.ord_dtm,'YYYY-MM-DD') >= '2025-01-01'
+AND     TO_CHAR(t1.ord_dtm,'YYYY-MM-DD') <  '2025-01-02';]]></sql>
+  </sample>
+  <sample id="2" name="샘플2" label_key="sample.2">
+    <sql><![CDATA[SELECT  t1.mbr_id ,SUM(t2.ord_amt) sum_ord_amt
+FROM    startdbpg.ms_mbr_big t1
+        INNER JOIN startdbpg.tr_ord_big t2
+            ON (t2.mbr_id = t1.mbr_id
+            AND t2.ord_dtm >= t1.join_dtm
+            AND t2.ord_dtm <  t1.join_dtm + interval '100 day'
+            )
+WHERE   t1.join_dtm >= '2019-01-01'
+AND     t1.join_dtm <  '2019-02-01'
+GROUP BY t1.mbr_id;]]></sql>
+  </sample>
+  <sample id="3" name="샘플3" label_key="sample.3">
+    <sql><![CDATA[SELECT  t1.shop_id
+        ,t2.ord_amt_sum
+FROM    startdbpg.ms_shop_big t1
+        LEFT OUTER JOIN (
+            SELECT  a.shop_id, SUM(a.ord_amt) ord_amt_sum
+            FROM    startdbpg.tr_ord_big a
+            WHERE   a.ord_dtm >= '2024-01-01'
+            AND     a.ord_dtm <  '2024-02-01'
+            GROUP BY a.shop_id
+            ) t2
+            ON (t1.shop_id = t2.shop_id)
+WHERE   t1.shop_nm LIKE 'New York%'
+;]]></sql>
+  </sample>
+  <sample id="4" name="샘플4" label_key="sample.4">
+    <sql><![CDATA[EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
+/*
+ * 업무: 월별 매장 우수회원 종합활동 조회
+ * DBMS: PostgreSQL
+ * 테이블: tr_ord_big, tr_ord_det_big, tr_event_entry_big,
+ *         ms_mbr_big, ms_shop_big, cm_base_cd
+ *
+ * SQL 구조:
+ *   - 주문 + 이벤트성공 + 기타 이벤트응모 UNION ALL
+ *   - 월/매장/회원 집계, 윈도 집계, ROW_NUMBER
+ *   - 코드명, 직전월 실적, 최근 주문, 주문상세, 전체 구매액 등의 스칼라 서브쿼리
+ *   - EXISTS, NOT EXISTS, LATERAL, LEFT JOIN, ORDER BY, LIMIT
+ *
+ * 실행: 별도 임시 테이블이나 사용자 정의 함수 없이 단일 SELECT문
+ * 주의: 실행 가능 여부는 위 테이블/컬럼이 실제로 존재한다는 전제임.
+ */
+WITH
+params AS (
+    SELECT  TIMESTAMP '2023-03-01 00:00:00' AS from_dtm,
+            TIMESTAMP '2023-06-01 00:00:00' AS to_dtm
+),
+activity_union AS (
+    /* 1. 주문: 주문건수·주문금액·픽업완료 매출·카드 매출 */
+    SELECT  o.shop_id,
+            o.mbr_id,
+            DATE_TRUNC('month', o.ord_dtm)::date AS act_month,
+            o.ord_dtm                       AS act_dtm,
+            'ORDER'::text                   AS act_type,
+            o.ord_amt::numeric              AS order_amt,
+            CASE WHEN o.ord_st = 'PKUP'
+                 THEN COALESCE(o.ord_amt, 0)::numeric
+                 ELSE 0::numeric END       AS pickup_amt,
+            CASE WHEN o.ord_st = 'PKUP' AND o.pay_tp = 'CARD'
+                 THEN COALESCE(o.ord_amt, 0)::numeric
+                 ELSE 0::numeric END       AS card_amt
+    FROM    tr_ord_big o
+            CROSS JOIN params p
+    WHERE   o.ord_dtm >= p.from_dtm
+    AND     o.ord_dtm <  p.to_dtm
+
+    UNION ALL
+
+    /* 2. 이벤트: 당첨/성공 응모 */
+    SELECT  e.shop_id,
+            e.mbr_id,
+            DATE_TRUNC('month', e.entry_dtm)::date,
+            e.entry_dtm,
+            'EVENT_SUCC'::text,
+            0::numeric,
+            0::numeric,
+            0::numeric
+    FROM    tr_event_entry_big e
+            CROSS JOIN params p
+    WHERE   e.entry_dtm >= p.from_dtm
+    AND     e.entry_dtm <  p.to_dtm
+    AND     e.entry_rslt_cd = 'SUCC'
+
+    UNION ALL
+
+    /* 3. 이벤트: 성공 외 상태(실패·대기·미정 포함) */
+    SELECT  e.shop_id,
+            e.mbr_id,
+            DATE_TRUNC('month', e.entry_dtm)::date,
+            e.entry_dtm,
+            'EVENT_OTHER'::text,
+            0::numeric,
+            0::numeric,
+            0::numeric
+    FROM    tr_event_entry_big e
+            CROSS JOIN params p
+    WHERE   e.entry_dtm >= p.from_dtm
+    AND     e.entry_dtm <  p.to_dtm
+    AND     e.entry_rslt_cd IS DISTINCT FROM 'SUCC'
+),
+monthly_activity AS (
+    SELECT  a.act_month,
+            a.shop_id,
+            a.mbr_id,
+            COUNT(*) FILTER (WHERE a.act_type = 'ORDER')       AS order_cnt,
+            COUNT(*) FILTER (WHERE a.act_type = 'EVENT_SUCC')  AS event_succ_cnt,
+            COUNT(*) FILTER (WHERE a.act_type = 'EVENT_OTHER') AS event_other_cnt,
+            COALESCE(SUM(a.order_amt),  0) AS order_amt,
+            COALESCE(SUM(a.pickup_amt), 0) AS pickup_amt,
+            COALESCE(SUM(a.card_amt),   0) AS card_amt,
+            COUNT(DISTINCT a.act_dtm::date) AS active_day_cnt,
+            MIN(a.act_dtm) AS first_act_dtm,
+            MAX(a.act_dtm) AS last_act_dtm
+    FROM    activity_union a
+    WHERE   a.mbr_id IS NOT NULL
+    AND     a.shop_id IS NOT NULL
+    GROUP BY a.act_month, a.shop_id, a.mbr_id
+),
+ranked_activity AS (
+    SELECT  a.*,
+            SUM(a.pickup_amt) OVER (
+                PARTITION BY a.act_month, a.shop_id
+            ) AS shop_pickup_amt,
+            SUM(a.order_cnt) OVER (
+                PARTITION BY a.act_month, a.shop_id
+            ) AS shop_order_cnt,
+            COUNT(*) OVER (
+                PARTITION BY a.act_month, a.shop_id
+            ) AS shop_active_member_cnt,
+            ROW_NUMBER() OVER (
+                PARTITION BY a.act_month, a.shop_id
+                ORDER BY a.pickup_amt DESC, a.order_cnt DESC, a.mbr_id
+            ) AS shop_member_rank
+    FROM    monthly_activity a
+),
+member_shop_detail AS (
+    SELECT  r.*,
+            m.nick_nm,
+            m.mbr_gd,
+            m.mbr_st,
+            m.join_tp,
+            m.join_dtm,
+            s.shop_nm,
+            s.shop_oper_tp,
+            s.shop_st
+    FROM    ranked_activity r
+            INNER JOIN ms_mbr_big m ON m.mbr_id = r.mbr_id
+            INNER JOIN ms_shop_big s ON s.shop_id = r.shop_id
+    WHERE   r.shop_member_rank <= 30
+    AND     (r.order_cnt >= 2 OR r.event_succ_cnt > 0)
+    AND     (m.mbr_st IS DISTINCT FROM 'INAC' OR r.pickup_amt > 0)
+),
+page_rows AS (
+    /* 스칼라 서브쿼리의 반복 실행량을 적절히 제한하는 조회 페이지 */
+    SELECT  d.*
+    FROM    member_shop_detail d
+    ORDER BY d.act_month DESC,
+             d.pickup_amt DESC,
+             d.shop_id,
+             d.mbr_id
+    LIMIT 100
+)
+SELECT
+        r.act_month,
+        r.shop_id,
+        r.shop_nm,
+        r.mbr_id,
+        r.nick_nm,
+        r.mbr_gd,
+
+        /* Scalar SubQuery #1: 회원 등급 코드명 */
+        (SELECT MIN(c.base_cd_nm)
+         FROM   cm_base_cd c
+         WHERE  c.base_cd_dv = 'mbr_gd'
+         AND    c.base_cd = r.mbr_gd) AS member_grade_nm,
+
+        /* Scalar SubQuery #2: 회원 상태 코드명 */
+        (SELECT MIN(c.base_cd_nm)
+         FROM   cm_base_cd c
+         WHERE  c.base_cd_dv = 'mbr_st'
+         AND    c.base_cd = r.mbr_st) AS member_status_nm,
+
+        /* Scalar SubQuery #3: 매장 운영 유형 코드명 */
+        (SELECT MIN(c.base_cd_nm)
+         FROM   cm_base_cd c
+         WHERE  c.base_cd_dv = 'shop_oper_tp'
+         AND    c.base_cd = r.shop_oper_tp) AS shop_oper_type_nm,
+
+        r.join_dtm,
+        r.shop_member_rank,
+        r.shop_active_member_cnt,
+        r.order_cnt,
+        r.order_amt,
+        r.pickup_amt,
+        r.card_amt,
+        r.event_succ_cnt,
+        r.event_other_cnt,
+        r.active_day_cnt,
+        r.first_act_dtm,
+        r.last_act_dtm,
+
+        r.shop_order_cnt,
+        r.shop_pickup_amt,
+        ROUND(
+            r.pickup_amt * 100.0 / NULLIF(r.shop_pickup_amt, 0), 2
+        ) AS shop_sales_share_pct,
+
+        /* Scalar SubQuery #4: 해당 매장/회원 직전 월 픽업완료 매출 */
+        (SELECT COALESCE(SUM(x.ord_amt), 0)
+         FROM   tr_ord_big x
+         WHERE  x.shop_id = r.shop_id
+         AND    x.mbr_id  = r.mbr_id
+         AND    x.ord_st  = 'PKUP'
+         AND    x.ord_dtm >= r.act_month - INTERVAL '1 month'
+         AND    x.ord_dtm <  r.act_month
+        ) AS prev_month_pickup_amt,
+
+        /* Scalar SubQuery #5: 같은 매장 내 최근 주문번호 */
+        (SELECT x.ord_no
+         FROM   tr_ord_big x
+         WHERE  x.shop_id = r.shop_id
+         AND    x.mbr_id  = r.mbr_id
+         ORDER BY x.ord_dtm DESC, x.ord_no DESC
+         LIMIT 1
+        ) AS latest_order_no,
+
+        /* Scalar SubQuery #6: 해당 회원의 전체 매장 누적 주문금액 */
+        (SELECT COALESCE(SUM(x.ord_amt), 0)
+         FROM   tr_ord_big x
+         WHERE  x.mbr_id = r.mbr_id
+         AND    x.ord_dtm < (r.act_month + INTERVAL '1 month')
+        ) AS lifetime_order_amt,
+
+        /* Scalar SubQuery #7: 해당 월 픽업 주문의 상품 판매수량 */
+        (SELECT COALESCE(SUM(d.ord_qty), 0)
+         FROM   tr_ord_big x
+                INNER JOIN tr_ord_det_big d ON d.ord_no = x.ord_no
+         WHERE  x.shop_id = r.shop_id
+         AND    x.mbr_id = r.mbr_id
+         AND    x.ord_st = 'PKUP'
+         AND    x.ord_dtm >= r.act_month
+         AND    x.ord_dtm <  r.act_month + INTERVAL '1 month'
+        ) AS pickup_item_qty,
+
+        /* Scalar SubQuery #8: 해당 월 픽업 주문 상품 판매금액 */
+        (SELECT COALESCE(SUM(d.ord_qty * d.sale_prc), 0)
+         FROM   tr_ord_big x
+                INNER JOIN tr_ord_det_big d ON d.ord_no = x.ord_no
+         WHERE  x.shop_id = r.shop_id
+         AND    x.mbr_id  = r.mbr_id
+         AND    x.ord_st  = 'PKUP'
+         AND    x.ord_dtm >= r.act_month
+         AND    x.ord_dtm <  r.act_month + INTERVAL '1 month'
+        ) AS pickup_item_amt,
+
+        /* Scalar SubQuery #9: 해당 월 매장 전체회원의 평균 픽업매출 */
+        (SELECT ROUND(AVG(q.pickup_amt), 2)
+         FROM   monthly_activity q
+         WHERE  q.act_month = r.act_month
+         AND    q.shop_id = r.shop_id
+        ) AS shop_member_avg_pickup_amt,
+
+        /* Scalar SubQuery #10: 주문이 있었던 서로 다른 매장 수 */
+        (SELECT COUNT(DISTINCT x.shop_id)
+         FROM   tr_ord_big x
+         WHERE  x.mbr_id = r.mbr_id
+         AND    x.ord_dtm < r.act_month + INTERVAL '1 month'
+        ) AS visited_shop_cnt,
+
+        /* 상관 EXISTS, NOT EXISTS */
+        CASE WHEN EXISTS (
+            SELECT 1
+            FROM   tr_ord_big x
+            WHERE  x.mbr_id = r.mbr_id
+            AND    x.ord_st = 'PKUP'
+            AND    x.ord_dtm >= r.act_month
+            AND    x.ord_dtm <  r.act_month + INTERVAL '1 month'
+            AND    x.ord_amt >= 30000
+        ) THEN 'Y' ELSE 'N' END AS high_value_order_yn,
+
+        CASE WHEN NOT EXISTS (
+            SELECT 1
+            FROM   tr_ord_big x
+            WHERE  x.mbr_id = r.mbr_id
+            AND    x.ord_dtm >= r.act_month - INTERVAL '3 months'
+            AND    x.ord_dtm <  r.act_month
+        ) THEN 'Y' ELSE 'N' END AS recent_new_buyer_yn,
+
+        /* 상관 LATERAL: 현재 행 기준으로 가장 최근 이벤트 응모 조회 */
+        le.latest_event_id,
+        le.latest_event_dtm,
+        le.latest_event_result,
+
+        CASE
+            WHEN r.pickup_amt >= 300000 AND r.event_succ_cnt >= 1 THEN 'VIP_EVENT'
+            WHEN r.pickup_amt >= 150000                      THEN 'VIP_SALES'
+            WHEN r.event_succ_cnt >= 2                        THEN 'EVENT_FOCUS'
+            WHEN r.order_cnt >= 5                             THEN 'FREQUENT'
+            ELSE 'GENERAL'
+        END AS customer_segment
+FROM    page_rows r
+        LEFT JOIN LATERAL (
+            SELECT e.event_id::text AS latest_event_id,
+                   e.entry_dtm     AS latest_event_dtm,
+                   e.entry_rslt_cd AS latest_event_result
+            FROM   tr_event_entry_big e
+            WHERE  e.mbr_id = r.mbr_id
+            AND    e.shop_id = r.shop_id
+            ORDER BY e.entry_dtm DESC, e.event_id DESC, e.entry_no DESC
+            LIMIT 1
+        ) le ON TRUE
+ORDER BY r.act_month DESC,
+         r.shop_id,
+         r.shop_member_rank,
+         r.mbr_id;]]></sql>
+  </sample>
+  <sample id="6" name="샘플06(복합점검)">
+    <sql><![CDATA[SELECT  o1.shop_id
+        ,o1.mbr_id
+        ,SUM(o1.ord_amt) AS ord_amt
+FROM    startdbpg.tr_ord_big o1
+        INNER JOIN startdbpg.ms_mbr m1
+            ON (o1.mbr_id = o1.mbr_id)
+WHERE   o1.ord_dtm >= '2024-01-01'
+AND     o1.ord_dtm <  '2024-04-01'
+GROUP BY o1.shop_id, o1.mbr_id
+UNION ALL
+SELECT  o2.shop_id
+        ,NULL::varchar AS mbr_id
+        ,SUM(o2.ord_amt) AS ord_amt
+FROM    startdbpg.tr_ord_big o2
+        LEFT OUTER JOIN startdbpg.ms_shop_big s2
+            ON s2.shop_id = o2.shop_id
+WHERE   TO_CHAR(o2.ord_dtm,'YYYY-MM-DD') >= '2024-01-01'
+AND     o2.ord_dtm <  '2024-04-01'
+AND     s2.shop_oper_tp = 'OPER'
+GROUP BY o2.shop_id
+UNION ALL
+SELECT  NULL::varchar AS shop_id
+        ,NULL::varchar AS mbr_id
+        ,SUM(o3.ord_amt) AS ord_amt
+FROM    startdbpg.tr_ord_big o3
+WHERE   TO_CHAR(o3.ord_dtm,'YYYY-MM-DD') >= '2024-01-01'
+AND     o3.ord_dtm <  '2024-04-01'
+;]]></sql>
+  </sample>
+  <sample id="tuning_report_1" name="튜닝결과서1" separator_before="true">
+    <sql><![CDATA[SELECT  o.ord_no ,o.ord_dtm
+        ,m.mbr_id ,m.nick_nm
+        ,(SELECT c3.base_cd_nm
+          FROM   startdbpg.ms_shop_big s1
+                 INNER JOIN startdbpg.cm_base_cd c3
+                    ON (c3.base_cd_dv = 'shop_oper_tp' AND c3.base_cd = s1.shop_oper_tp)
+          WHERE  s1.shop_id = o.shop_id
+         ) AS shop_oper_tp_nm
+        ,c1.base_cd_nm AS ord_st_nm
+        ,c2.base_cd_nm AS pay_tp_nm
+        ,(SELECT s.shop_nm
+          FROM   startdbpg.ms_shop_big s
+          WHERE  s.shop_id = o.shop_id
+         ) AS shop_nm
+        ,(SELECT s.shop_size
+          FROM   startdbpg.ms_shop_big s
+          WHERE  s.shop_id = o.shop_id
+         ) AS shop_size
+FROM    startdbpg.tr_ord_big o
+        LEFT OUTER JOIN startdbpg.ms_mbr_big m
+            ON (m.mbr_id = o.mbr_id)
+        LEFT OUTER JOIN startdbpg.cm_base_cd c1
+            ON (c1.base_cd_dv = 'ord_st' AND c1.base_cd = TRIM(o.ord_st))
+        LEFT OUTER JOIN startdbpg.cm_base_cd c2
+            ON (c2.base_cd_dv = 'pay_tp' AND TRIM(c2.base_cd) = o.pay_tp)
+WHERE   o.ord_dtm >= '2024-01-01'
+AND     o.ord_dtm <  '2024-02-01'
+ORDER BY o.ord_dtm DESC, o.ord_no DESC
+LIMIT 100 OFFSET 30000
+;]]></sql>
+  </sample>
+  <sample id="tuning_report_2_long" name="튜닝결과서2 - Long">
+    <sql><![CDATA[SELECT  o.ord_no
+        ,o.ord_dtm
+        ,o.shop_id
+        ,s.shop_nm
+        ,o.mbr_id
+        ,m.nick_nm
+        ,m.mbr_gd
+        ,o.ord_st
+        ,o.pay_tp
+        ,o.ord_amt
+
+        /* 주문 상태명 */
+        ,(
+            SELECT MAX(c.base_cd_nm)
+            FROM   startdbpg.cm_base_cd c
+            WHERE  c.base_cd_dv = 'ord_st'
+            AND    c.base_cd = o.ord_st
+         ) AS ord_st_nm
+
+        /* 결제 유형명 */
+        ,(
+            SELECT MAX(c.base_cd_nm)
+            FROM   startdbpg.cm_base_cd c
+            WHERE  c.base_cd_dv = 'pay_tp'
+            AND    c.base_cd = o.pay_tp
+         ) AS pay_tp_nm
+
+        /* 해당 회원의 최근 주문일 */
+        ,(
+            SELECT MAX(x.ord_dtm)
+            FROM   startdbpg.tr_ord_big x
+            WHERE  x.mbr_id = o.mbr_id
+         ) AS last_ord_dtm
+
+        /* 해당 회원의 1월 누적 주문금액 */
+        ,(
+            SELECT SUM(x.ord_amt)
+            FROM   startdbpg.tr_ord_big x
+            WHERE  x.mbr_id = o.mbr_id
+            AND    x.ord_dtm >= TIMESTAMP '2024-01-01 00:00:00'
+            AND    x.ord_dtm <  TIMESTAMP '2024-02-01 00:00:00'
+         ) AS month_ord_amt
+
+        ,COALESCE(d.prep_cnt, 0) AS day_prep_cnt
+        ,COALESCE(d.prep_amt, 0) AS day_prep_amt
+        ,COALESCE(d.mfgc_cnt, 0) AS day_mfgc_cnt
+        ,COALESCE(d.mfgc_amt, 0) AS day_mfgc_amt
+        ,COALESCE(d.pkup_cnt, 0) AS day_pkup_cnt
+        ,COALESCE(d.pkup_amt, 0) AS day_pkup_amt
+
+FROM    startdbpg.tr_ord_big o
+
+        /* 화면 표시용 회원 정보 */
+        LEFT OUTER JOIN startdbpg.ms_mbr_big m
+            ON m.mbr_id = o.mbr_id
+
+        /* 화면 표시용 매장 정보 */
+        LEFT OUTER JOIN startdbpg.ms_shop_big s
+            ON s.shop_id = o.shop_id
+
+        /* 해당일의 매장·회원별 준비/제조 완료/픽업 완료 실적 */
+        LEFT OUTER JOIN (
+            SELECT  r.shop_id
+                    ,r.mbr_id
+                    ,SUM(r.ord_cnt) FILTER (
+                        WHERE r.ord_st = 'PREP'
+                     ) AS prep_cnt
+                    ,SUM(r.ord_amt) FILTER (
+                        WHERE r.ord_st = 'PREP'
+                     ) AS prep_amt
+                    ,SUM(r.ord_cnt) FILTER (
+                        WHERE r.ord_st = 'MFGC'
+                     ) AS mfgc_cnt
+                    ,SUM(r.ord_amt) FILTER (
+                        WHERE r.ord_st = 'MFGC'
+                     ) AS mfgc_amt
+                    ,SUM(r.ord_cnt) FILTER (
+                        WHERE r.ord_st = 'PKUP'
+                     ) AS pkup_cnt
+                    ,SUM(r.ord_amt) FILTER (
+                        WHERE r.ord_st = 'PKUP'
+                     ) AS pkup_amt
+            FROM    (
+                SELECT  a.shop_id
+                        ,a.mbr_id
+                        ,'PKUP' AS ord_st
+                        ,COUNT(*) AS ord_cnt
+                        ,SUM(a.ord_amt) AS ord_amt
+                FROM    startdbpg.tr_ord_big a
+                WHERE   TO_CHAR(a.ord_dtm, 'YYYYMMDD') = '20240115'
+                AND     a.ord_st = 'PKUP'
+                GROUP BY a.shop_id, a.mbr_id
+
+                UNION ALL
+
+                SELECT  a.shop_id
+                        ,a.mbr_id
+                        ,'PREP' AS ord_st
+                        ,COUNT(*) AS ord_cnt
+                        ,SUM(a.ord_amt) AS ord_amt
+                FROM    startdbpg.tr_ord_big a
+                WHERE   a.ord_dtm >= '20240115'
+                AND     a.ord_dtm <  '20240116'
+                AND     a.ord_st = 'PREP'
+                GROUP BY a.shop_id, a.mbr_id
+
+                UNION ALL
+
+                SELECT  a.shop_id
+                        ,a.mbr_id
+                        ,'MFGC' AS ord_st
+                        ,COUNT(*) AS ord_cnt
+                        ,SUM(a.ord_amt) AS ord_amt
+                FROM    startdbpg.tr_ord_big a
+                WHERE   a.ord_dtm >= '20240115'
+                AND     a.ord_dtm <  '20240116'
+                AND     a.ord_st = 'MFGC'
+                GROUP BY a.shop_id, a.mbr_id
+            ) r
+            GROUP BY r.shop_id, r.mbr_id
+        ) d
+            ON  d.shop_id = o.shop_id
+            AND d.mbr_id = o.mbr_id
+
+WHERE   o.ord_dtm >= '20240115'
+AND     o.ord_dtm <  '20240116'
+AND     o.ord_st = 'PKUP'
+
+ORDER BY o.ord_dtm DESC, o.ord_no DESC
+LIMIT 100 OFFSET 15000
+;]]></sql>
+  </sample>
+  <sample id="tuning_report_3_lateral" name="튜닝결과서3 - LATERAL 필요">
+    <sql><![CDATA[SELECT  t1.mbr_id ,t1.nick_nm ,t2.last_ord_no
+        ,c1.base_cd_nm join_tp_nm
+        ,c2.base_cd_nm mbr_gd_nm
+        ,c3.base_cd_nm mbr_st_nm
+FROM    startdbpg.ms_mbr_big t1
+        LEFT OUTER JOIN (
+                SELECT  x.mbr_id
+                        ,MAX(x.ord_no) last_ord_no
+                FROM    startdbpg.tr_ord_big x
+                GROUP BY x.mbr_id
+                ) t2
+                ON (t1.mbr_id = t2.mbr_id)
+        LEFT OUTER JOIN startdbpg.cm_base_cd c1
+                ON (c1.base_cd_dv = 'join_tp' AND c1.base_cd = t1.join_tp)
+        LEFT OUTER JOIN startdbpg.cm_base_cd c2
+                ON (c2.base_cd_dv = 'mbr_gd' AND c2.base_cd = t1.mbr_gd)
+        LEFT OUTER JOIN startdbpg.cm_base_cd c3
+                ON (c3.base_cd_dv = 'mbr_st' AND c3.base_cd = t1.mbr_st)
+WHERE   t1.nick_nm LIKE 'Air-%';]]></sql>
+  </sample>
+  <sample id="checker_bad_c01_1" name="BAD · [필수:성능]WHERE 절 컬럼 변형 · C01 — 특정일 조회" source_url="https://app.notion.com/p/404d0a5219e480ff898fec0836a71472" separator_before="true">
+    <sql><![CDATA[SELECT  o.ord_no ,o.ord_dtm
+FROM    startdbpg.tr_ord_big o
+WHERE   TO_CHAR(o.ord_dtm, 'YYYYMMDD') = '20240101'
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_c01_2" name="BAD · [필수:성능]WHERE 절 컬럼 변형 · C01 — 회원 ID 조회" source_url="https://app.notion.com/p/404d0a5219e480ff898fec0836a71472">
+    <sql><![CDATA[SELECT  m.mbr_id ,m.nick_nm
+FROM    startdbpg.ms_mbr_big m
+WHERE   LOWER(m.mbr_id) = 'm00001'
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_c01_3" name="BAD · [필수:성능]WHERE 절 컬럼 변형 · C01 — 기준 시각 1시간 전부터 조회" source_url="https://app.notion.com/p/404d0a5219e480ff898fec0836a71472">
+    <sql><![CDATA[SELECT  o.ord_no ,o.ord_dtm
+FROM    startdbpg.tr_ord_big o
+WHERE   o.ord_dtm + INTERVAL '1 hour'
+        >= TIMESTAMP '2025-01-25 11:00:00'
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_c02_1" name="BAD · [필수:성능]비교 자료형 불일치 · C02 — 리터럴 조건값의 자료형 불일치" source_url="https://app.notion.com/p/405d0a5219e4800991d7d96c2e3726e6">
+    <sql><![CDATA[SELECT  o.ord_no
+FROM    startdbpg.tr_ord o
+WHERE   o.ord_no = 1001.00
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_c02_3" name="BAD · [필수:성능]비교 자료형 불일치 · C02 — VARCHAR 컬럼에 CHAR 조건값" source_url="https://app.notion.com/p/405d0a5219e4800991d7d96c2e3726e6">
+    <sql><![CDATA[SELECT  o.ord_no ,o.ord_dtm
+FROM    startdbpg.tr_ord_big o
+WHERE   o.ord_ymd = '20240110'::CHAR(8)
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_c03_1" name="BAD · [필수:정합+성능]날짜 컬럼 자료형과 조건값 형식 불일치 · C03 — YYYYMMDD — VARCHAR(8) 컬럼" source_url="https://app.notion.com/p/406d0a5219e4819788e6e38c4f82854d">
+    <sql><![CDATA[SELECT  COUNT(*) AS ord_cnt
+FROM    startdbpg.tr_ord_big o
+WHERE   o.ord_ymd >= '2024-01-01'
+AND     o.ord_ymd <  '2024-02-01'
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_c03_2" name="BAD · [필수:정합+성능]날짜 컬럼 자료형과 조건값 형식 불일치 · C03 — DATE — 날짜 자료형" source_url="https://app.notion.com/p/406d0a5219e4819788e6e38c4f82854d">
+    <sql><![CDATA[SELECT  d.base_dt
+FROM    startdbpg.cm_base_dt d
+WHERE   TO_CHAR(d.base_dt, 'YYYYMMDD')
+        BETWEEN '20240101' AND '20240131'
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_c03_3" name="BAD · [필수:정합+성능]날짜 컬럼 자료형과 조건값 형식 불일치 · C03 — TIMESTAMP — 날짜+시간 자료형" source_url="https://app.notion.com/p/406d0a5219e4819788e6e38c4f82854d">
+    <sql><![CDATA[SELECT  TO_CHAR(o.ord_dtm, 'YYYYMMDD') AS ord_ymd
+        ,COUNT(*) AS ord_cnt
+FROM    startdbpg.tr_ord_big o
+WHERE   TO_CHAR(o.ord_dtm, 'YYYYMM') = '202401'
+GROUP BY TO_CHAR(o.ord_dtm, 'YYYYMMDD')
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_c04_1" name="BAD · [필수:정합]날짜 검색 종료 경계 오류 · C04" source_url="https://app.notion.com/p/404d0a5219e480678f19e40d83cb3c7e">
+    <sql><![CDATA[SELECT  r.refund_req_no
+        ,r.ord_no
+        ,r.req_dtm
+FROM    startdbpg.tr_ord_refund_max r
+WHERE   r.req_dtm BETWEEN '2024-01-01 00:00:00'::TIMESTAMP
+                      AND '2024-01-01 23:59:59'::TIMESTAMP
+ORDER BY r.refund_req_no
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_c05_1" name="BAD · [필수:정합]NULL 포함 NOT IN · C05" source_url="https://app.notion.com/p/404d0a5219e4801baca6e86e7e07524c">
+    <sql><![CDATA[SELECT c.base_dt
+FROM   startdbpg.cm_base_dt c
+WHERE  c.base_dt BETWEEN '2025-01-23' AND '2025-01-30'
+AND    c.base_dt NOT IN (
+         SELECT o.pkup_dtm::date
+         FROM   startdbpg.tr_ord_big o
+       )
+ORDER BY c.base_dt
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_c06_1" name="BAD · [필수:정합]AND·OR 혼용 시 괄호 누락 · C06" source_url="https://app.notion.com/p/404d0a5219e480399e85e749f2908096">
+    <sql><![CDATA[SELECT  t1.ord_no ,t1.mbr_id ,t1.ord_dtm ,t1.ord_st
+FROM    startdbpg.tr_ord_big t1
+WHERE   t1.mbr_id = 'M01658'
+AND     t1.ord_st = 'MFGC' 
+OR      t1.ord_st = 'PREP'
+ORDER BY t1.ord_no
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_c07_1" name="BAD · [권장:성능]선행 와일드카드 LIKE 검색 · C07" source_url="https://app.notion.com/p/404d0a5219e48071be15f10bc87f3edf">
+    <sql><![CDATA[SELECT  m.mbr_id
+        ,m.nick_nm
+FROM    startdbpg.ms_mbr_big m
+WHERE   m.nick_nm LIKE '%Air10%'
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_c08_1" name="BAD · [권장:성능]CONCAT 함수로 생성한 LIKE 패턴 · C08" source_url="https://app.notion.com/p/405d0a5219e481c5875fce1857a3597e">
+    <sql><![CDATA[SELECT  m.mbr_id
+        ,m.nick_nm
+FROM    startdbpg.ms_mbr_big m
+WHERE   m.nick_nm LIKE CONCAT('Air10','%')
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_c09_1" name="BAD · [권장:성능]부정 조건 사용 · C09" source_url="https://app.notion.com/p/407d0a5219e4819ca6c3fa5c79d42776">
+    <sql><![CDATA[SELECT  TO_CHAR(o.ord_dtm,'YYYY-MM-DD') ,o.ord_st
+        ,SUM(o.ord_amt) ord_amt_sum
+FROM    startdbpg.tr_ord_big o
+WHERE   o.ord_st NOT IN ('PKUP')
+AND     o.ord_dtm >= '2025-01-01'
+AND     o.ord_dtm <  '2025-02-01'
+GROUP BY TO_CHAR(o.ord_dtm,'YYYY-MM-DD') ,o.ord_st;]]></sql>
+  </sample>
+  <sample id="checker_bad_j01_1" name="BAD · [필수:성능]조인 키 컬럼 변형 · J01" source_url="https://app.notion.com/p/404d0a5219e480ba8ce9c010e621148d">
+    <sql><![CDATA[SELECT  o.ord_no
+        ,d.ord_det_no
+        ,d.item_id
+FROM    startdbpg.tr_ord_big o
+        INNER JOIN startdbpg.tr_ord_det_big d
+          ON COALESCE(o.ord_no,0) = COALESCE(d.ord_no,0)
+WHERE   o.ord_dtm >= '2024-01-01'
+AND     o.ord_dtm <  '2024-01-02'
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_j02_1" name="BAD · [필수:정합+성능]자기 자신을 비교하는 조인 조건 · J02" source_url="https://app.notion.com/p/404d0a5219e480df8f8fea9b3793c5b5">
+    <sql><![CDATA[SELECT  o.ord_no
+        ,m.nick_nm
+        ,s.shop_nm
+FROM    startdbpg.tr_ord_big o
+        INNER JOIN startdbpg.ms_mbr_big m
+          ON m.mbr_id = o.mbr_id
+        INNER JOIN startdbpg.ms_shop_big s
+          ON   s.shop_id = s.shop_id
+WHERE   o.ord_no = 1001
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_j03_1" name="BAD · [필수:정합+성능]복합키 조인 조건 누락 · J03" source_url="https://app.notion.com/p/404d0a5219e4805f84e8f9834cb73921">
+    <sql><![CDATA[SELECT  p.mbr_id
+        ,p.pay_ym AS bill_ym
+        ,d.pay_ym AS detail_ym
+        ,d.pay_seq
+        ,d.pay_amt
+FROM    startdbpg.tr_fee_pay_ym p
+        INNER JOIN startdbpg.tr_fee_pay_ym_det d
+          ON d.mbr_id = p.mbr_id
+WHERE   p.mbr_id = 'M00001'
+ORDER BY p.pay_ym, d.pay_ym, d.pay_seq
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_j04_1" name="BAD · [필수:정합]OUTER JOIN 기준집합 필터 위치 오류 · J04" source_url="https://app.notion.com/p/404d0a5219e480278ce6f60d2d74e3f0">
+    <sql><![CDATA[SELECT  t1.mbr_id ,t2.ord_no ,t2.ord_st
+FROM    startdbpg.ms_mbr_big t1
+        LEFT OUTER JOIN startdbpg.tr_ord_big t2
+            ON (t2.mbr_id = t1.mbr_id
+                AND t2.ord_st = 'PKUP'
+                AND t2.ord_dtm >= '2025-01-25'
+                AND t2.ord_dtm <  '2025-01-26'
+                AND t1.mbr_id = 'M01658'
+                )
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_j05_1" name="BAD · [필수:정합]OUTER JOIN 참조집합 필터 위치 오류 · J05" source_url="https://app.notion.com/p/404d0a5219e480fd9d19cf706ae886c1">
+    <sql><![CDATA[SELECT  t1.mbr_id ,t2.ord_no ,t2.ord_st
+FROM    startdbpg.ms_mbr_big t1
+        LEFT OUTER JOIN startdbpg.tr_ord_big t2
+            ON t2.mbr_id = t1.mbr_id
+WHERE   t1.mbr_id = 'M01658'
+AND     t2.ord_st = 'PKUP'
+AND     t2.ord_dtm >= '2025-01-25'
+AND     t2.ord_dtm <  '2025-01-26'
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_j06_1" name="BAD · [필수:정합]M:1:M 조인에 따른 집계 중복 · J06" source_url="https://app.notion.com/p/406d0a5219e481f08ea0fa29fd0f77ec">
+    <sql><![CDATA[SELECT  m.mbr_id
+        ,COUNT(o.ord_no) AS ord_cnt
+        ,COUNT(e.entry_no) AS entry_cnt
+FROM    startdbpg.ms_mbr_big m
+        LEFT OUTER JOIN startdbpg.tr_ord_big o
+          ON (o.mbr_id = m.mbr_id
+              AND o.ord_dtm >= '2024-01-01'
+              AND o.ord_dtm <  '2024-02-01')
+        LEFT OUTER JOIN startdbpg.tr_event_entry_big e
+          ON (e.mbr_id = m.mbr_id
+              AND e.entry_dtm >= '2024-01-01'
+              AND e.entry_dtm <  '2024-02-01')
+GROUP BY m.mbr_id
+ORDER BY m.mbr_id 
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_j07_1" name="BAD · [권장:성능]서로 다른 테이블의 OR 조건 · J07" source_url="https://app.notion.com/p/404d0a5219e480d48eb4f3dcff884f47">
+    <sql><![CDATA[SELECT  o.ord_no
+        ,o.ord_dtm
+        ,m.mbr_gd
+FROM    startdbpg.tr_ord_big o
+        INNER JOIN startdbpg.ms_mbr_big m
+          ON m.mbr_id = o.mbr_id
+WHERE   1 = 1
+AND     (
+           (o.ord_dtm >= '2024-01-01' AND o.ord_dtm < '2024-01-02')
+           OR (m.mbr_gd = 'PLAT' AND m.nick_nm LIKE 'Ice%')
+        )
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_s01_1" name="BAD · [필수:성능]불필요한 SELECT * · S01" source_url="https://app.notion.com/p/404d0a5219e4803999f3d17939b240c5">
+    <sql><![CDATA[SELECT  o.*
+FROM    startdbpg.tr_ord_big o
+WHERE   o.mbr_id = 'M00001'
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_s02_1" name="BAD · [필수:성능]MIN/MAX 대상 컬럼 변형 · S02" source_url="https://app.notion.com/p/404d0a5219e48054967bce898cdcfc60">
+    <sql><![CDATA[SELECT  MAX(TO_CHAR(o.ord_dtm, 'YYYYMMDD')) AS last_order_ymd
+FROM    startdbpg.tr_ord_big o
+WHERE   o.shop_id = 'S001'
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_s03_1" name="BAD · [필수:성능]존재 확인을 위한 전체 COUNT · S03" source_url="https://app.notion.com/p/404d0a5219e4808e95a6f5ab6e806a41">
+    <sql><![CDATA[SELECT  COUNT(*) >= 1 AS has_order
+FROM    startdbpg.tr_ord_big o
+WHERE   o.mbr_id = 'M00001'
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_s04_1" name="BAD · [권장:정합+성능]불필요한 COUNT(컬럼) · S04" source_url="https://app.notion.com/p/408d0a5219e4812b8f70d801614cc065">
+    <sql><![CDATA[SELECT  COUNT(t1.ord_no) ord_cnt
+FROM    startdbpg.tr_ord_big t1
+WHERE   t1.ord_dtm >= '2024-02-01'
+AND     t1.ord_dtm <  '2024-03-01';]]></sql>
+  </sample>
+  <sample id="checker_bad_s05_1" name="BAD · [권장:성능]중복 집계 인라인 뷰 · S05 — 동일 기간의 중복 집계" source_url="https://app.notion.com/p/404d0a5219e480fda844edd070b7cef4">
+    <sql><![CDATA[SELECT  s.shop_id
+        ,COALESCE(a.ord_amt, 0) AS ord_amt
+        ,COALESCE(b.ord_cnt, 0) AS ord_cnt
+FROM    startdbpg.ms_shop_big s
+        LEFT OUTER JOIN 
+        (
+          SELECT  o1.shop_id
+                  ,SUM(o1.ord_amt) AS ord_amt
+          FROM    startdbpg.tr_ord_big o1
+          WHERE   o1.ord_st = 'PKUP'
+          AND     o1.ord_dtm >= '2024-01-01'
+          AND     o1.ord_dtm <  '2025-01-01'
+          GROUP BY o1.shop_id
+        ) a ON a.shop_id = s.shop_id
+        LEFT OUTER JOIN 
+        (
+          SELECT  o2.shop_id
+                  ,COUNT(*) ord_cnt
+          FROM    startdbpg.tr_ord_big o2
+          WHERE   o2.ord_st = 'PKUP'
+          AND     o2.ord_dtm >= '2024-01-01'
+          AND     o2.ord_dtm <  '2025-01-01'
+          GROUP BY o2.shop_id
+        ) b ON b.shop_id = s.shop_id
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_s05_2" name="BAD · [권장:성능]중복 집계 인라인 뷰 · S05 — WHERE 조건이 다른 인라인 뷰를 CASE로 통합" source_url="https://app.notion.com/p/404d0a5219e480fda844edd070b7cef4">
+    <sql><![CDATA[SELECT  s.shop_id
+        ,COALESCE(a.card_ord_amt, 0) AS card_ord_amt
+        ,COALESCE(b.cash_ord_amt, 0) AS cash_ord_amt
+FROM    startdbpg.ms_shop_big s
+        LEFT OUTER JOIN
+        (
+          SELECT  o1.shop_id
+                  ,SUM(o1.ord_amt) AS card_ord_amt
+          FROM    startdbpg.tr_ord_big o1
+          WHERE   o1.ord_dtm >= '2024-01-01'
+          AND     o1.ord_dtm <  '2024-02-01'
+          AND     o1.pay_tp = 'CARD'
+          GROUP BY o1.shop_id
+        ) a ON a.shop_id = s.shop_id
+        LEFT OUTER JOIN
+        (
+          SELECT  o2.shop_id
+                  ,SUM(o2.ord_amt) AS cash_ord_amt
+          FROM    startdbpg.tr_ord_big o2
+          WHERE   o2.ord_dtm >= '2024-01-01'
+          AND     o2.ord_dtm <  '2024-02-01'
+          AND     o2.pay_tp = 'CASH'
+          GROUP BY o2.shop_id
+        ) b ON b.shop_id = s.shop_id
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_s06_1" name="BAD · [권장:성능]반복 집계를 위한 UNION ALL · S06" source_url="https://app.notion.com/p/404d0a5219e480dab9b1da8a1c2ee367">
+    <sql><![CDATA[SELECT  o1.shop_id
+        ,o1.mbr_id
+        ,SUM(o1.ord_amt) AS ord_amt
+FROM    startdbpg.tr_ord_big o1
+WHERE   o1.ord_dtm >= '2024-01-01'
+AND     o1.ord_dtm <  '2024-04-01'
+GROUP BY o1.shop_id, o1.mbr_id
+UNION ALL
+SELECT  o2.shop_id
+        ,NULL::varchar AS mbr_id
+        ,SUM(o2.ord_amt) AS ord_amt
+FROM    startdbpg.tr_ord_big o2
+WHERE   o2.ord_dtm >= '2024-01-01'
+AND     o2.ord_dtm <  '2024-04-01'
+GROUP BY o2.shop_id
+UNION ALL
+SELECT  NULL::varchar AS shop_id
+        ,NULL::varchar AS mbr_id
+        ,SUM(o3.ord_amt) AS ord_amt
+FROM    startdbpg.tr_ord_big o3
+WHERE   o3.ord_dtm >= '2024-01-01'
+AND     o3.ord_dtm <  '2024-04-01'
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_s07_1" name="BAD · [권장:성능]대량 행에 CASE 반복 계산 · S07" source_url="https://app.notion.com/p/408d0a5219e4812a96e7d755341ea394">
+    <sql><![CDATA[SELECT  SUM(CASE WHEN EXTRACT(DOW FROM o.ord_dtm) = 0 THEN o.ord_amt END) sun
+        ,SUM(CASE WHEN EXTRACT(DOW FROM o.ord_dtm) = 1 THEN o.ord_amt END) mon
+        ,SUM(CASE WHEN EXTRACT(DOW FROM o.ord_dtm) = 2 THEN o.ord_amt END) tue
+        ,SUM(CASE WHEN EXTRACT(DOW FROM o.ord_dtm) = 3 THEN o.ord_amt END) wed
+        ,SUM(CASE WHEN EXTRACT(DOW FROM o.ord_dtm) = 4 THEN o.ord_amt END) thu
+        ,SUM(CASE WHEN EXTRACT(DOW FROM o.ord_dtm) = 5 THEN o.ord_amt END) fri
+        ,SUM(CASE WHEN EXTRACT(DOW FROM o.ord_dtm) = 6 THEN o.ord_amt END) sat
+FROM    startdbpg.tr_ord_big o
+WHERE   o.ord_dtm >= '2024-01-01'
+AND     o.ord_dtm <  '2024-02-01'
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_q01_1" name="BAD · [필수:정합]다중행 반환 스칼라 서브쿼리 · Q01 — 단일행 반환 사례" source_url="https://app.notion.com/p/404d0a5219e4804f8296d689363d7210">
+    <sql><![CDATA[SELECT  m.mbr_id
+        ,(
+            SELECT  o.ord_amt
+            FROM    startdbpg.tr_ord_big o
+            WHERE   o.mbr_id = m.mbr_id
+            AND     o.ord_dtm >= '2024-01-01'
+            AND     o.ord_dtm <  '2024-01-02'
+         ) AS ord_amt
+FROM    startdbpg.ms_mbr_big m
+WHERE   m.mbr_id = 'M00007'
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_q01_2" name="BAD · [필수:정합]다중행 반환 스칼라 서브쿼리 · Q01 — 다중행 반환 오류 사례" source_url="https://app.notion.com/p/404d0a5219e4804f8296d689363d7210">
+    <sql><![CDATA[SELECT  m.mbr_id
+        ,(
+            SELECT  o.ord_amt
+            FROM    startdbpg.tr_ord_big o
+            WHERE   o.mbr_id = m.mbr_id
+            AND     o.ord_dtm >= '2024-01-01'
+            AND     o.ord_dtm <  '2024-01-02'
+         ) AS ord_amt
+FROM    startdbpg.ms_mbr_big m
+WHERE   m.mbr_id = 'M00051'
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_q02_1" name="BAD · [권장:성능]동일 테이블 중복 스칼라 서브쿼리 · Q02" source_url="https://app.notion.com/p/404d0a5219e480ac9434fdb60cab551f">
+    <sql><![CDATA[SELECT  o.ord_dtm
+        ,o.ord_no
+        ,o.mbr_id
+        ,(SELECT MAX(x1.nick_nm) FROM startdbpg.ms_mbr_big x1 WHERE x1.mbr_id = o.mbr_id) nick_nm
+        ,(SELECT MAX(x2.mbr_gd) FROM startdbpg.ms_mbr_big x2 WHERE x2.mbr_id = o.mbr_id) mbr_gd
+FROM    startdbpg.tr_ord_big o
+WHERE   o.ord_dtm >= '2024-01-01'
+AND     o.ord_dtm <  '2024-01-02'
+ORDER BY o.ord_no
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_q03_1" name="BAD · [권장:성능]최댓값 조회 상관 서브쿼리 · Q03" source_url="https://app.notion.com/p/404d0a5219e4801fb799fae1fb38dfe5">
+    <sql><![CDATA[SELECT  o.ord_no
+        ,o.mbr_id
+        ,o.ord_dtm
+FROM    startdbpg.tr_ord_big o
+WHERE   o.ord_dtm >= '2024-01-01'
+AND     o.ord_dtm <  '2024-01-02'
+AND     o.ord_no = (
+          SELECT  MAX(x.ord_no)
+          FROM    startdbpg.tr_ord_big x
+          WHERE   x.mbr_id = o.mbr_id
+          AND     x.ord_dtm >= '2024-01-01'
+          AND     x.ord_dtm <  '2024-01-02'
+        )
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_q04_1" name="BAD · [권장:성능]인라인 뷰의 검색 조건 누락 · Q04" source_url="https://app.notion.com/p/406d0a5219e481808611ef78e74026e8">
+    <sql><![CDATA[SELECT  t1.base_wkd
+        ,t1.base_ymd
+        ,t2.ord_amt_sum
+FROM    startdbpg.cm_base_dt t1
+        LEFT OUTER JOIN (
+            SELECT  TO_CHAR(o.ord_dtm,'YYYYMMDD') ord_ymd
+                    ,SUM(o.ord_amt) AS ord_amt_sum
+            FROM    startdbpg.tr_ord_big o
+            GROUP BY TO_CHAR(o.ord_dtm,'YYYYMMDD')
+        ) t2
+            ON (t2.ord_ymd = t1.base_ymd)
+WHERE   t1.base_ymd LIKE '202401%'
+ORDER BY t1.base_ymd
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_p01_1" name="BAD · [권장:성능]페이징 전 조인 · P01" source_url="https://app.notion.com/p/404d0a5219e480f1b9d6c3a11120c135">
+    <sql><![CDATA[SELECT  o.ord_no ,o.ord_dtm
+        ,m.mbr_id ,m.nick_nm
+        ,s.shop_id ,s.shop_nm
+        ,c1.base_cd_nm AS ord_st_nm
+        ,c2.base_cd_nm AS pay_tp_nm
+FROM    startdbpg.tr_ord_big o
+        LEFT OUTER JOIN startdbpg.ms_mbr_big m
+            ON (m.mbr_id = o.mbr_id)
+        LEFT OUTER JOIN startdbpg.ms_shop_big s
+            ON (s.shop_id = o.shop_id)
+        LEFT OUTER JOIN startdbpg.cm_base_cd c1
+            ON (c1.base_cd_dv = 'ord_st' AND c1.base_cd = o.ord_st)
+        LEFT OUTER JOIN startdbpg.cm_base_cd c2
+            ON (c2.base_cd_dv = 'pay_tp' AND c2.base_cd = o.pay_tp)
+WHERE   o.ord_dtm >= '2024-01-01'
+AND     o.ord_dtm <  '2024-02-01'
+ORDER BY o.ord_dtm DESC, o.ord_no DESC
+LIMIT 100 OFFSET 30000
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_p02_1" name="BAD · [권장:성능]페이징 전 스칼라 서브쿼리 · P02" source_url="https://app.notion.com/p/406d0a5219e481029f53ea4cdd322b31">
+    <sql><![CDATA[SELECT  o.ord_no ,o.ord_dtm
+        ,m.mbr_gd ,m.mbr_id
+        ,(SELECT c.base_cd_nm
+          FROM   startdbpg.cm_base_cd c
+          WHERE  c.base_cd_dv = 'ord_st'
+          AND    c.base_cd = o.ord_st
+         ) AS ord_st_nm
+        ,(SELECT s.shop_nm
+          FROM   startdbpg.ms_shop_big s
+          WHERE  s.shop_id = o.shop_id
+         ) AS shop_nm
+FROM    startdbpg.tr_ord_big o
+        INNER JOIN startdbpg.ms_mbr_big m
+            ON m.mbr_id = o.mbr_id
+WHERE   o.ord_dtm >= '2024-01-01'
+AND     o.ord_dtm <  '2024-01-02'
+ORDER BY m.mbr_gd, m.mbr_id, o.ord_no
+LIMIT 100 OFFSET 10000
+;]]></sql>
+  </sample>
+  <sample id="checker_bad_n02_1" name="BAD · [권장:정합+성능]MAX + 1로 새 번호 생성 · N02 — 세션 A" source_url="https://app.notion.com/p/405d0a5219e480c4b066fb38099e131e">
+    <sql><![CDATA[-- 세션A
+-- 데이터 초기화 (두 세션 실행 전에 완료)
+TRUNCATE TABLE startdbpg.tr_ord_refund_max;
+
+-- 1
+BEGIN;
+
+-- 2 (번호 1 생성, 아직 커밋하지 않음)
+INSERT INTO startdbpg.tr_ord_refund_max
+       (refund_req_no ,ord_no ,refund_amt ,refund_reason ,req_st ,req_dtm)
+SELECT COALESCE(MAX(refund_req_no), 0) + 1
+       ,1 ,1000 ,'상품 누락 환불' ,'REQ' ,'2024-01-01'
+FROM   startdbpg.tr_ord_refund_max;
+
+
+
+-- 5 (B가 락 대기 중인 상태에서 커밋)
+COMMIT;]]></sql>
+  </sample>
+  <sample id="checker_bad_n02_2" name="BAD · [권장:정합+성능]MAX + 1로 새 번호 생성 · N02 — 세션 B" source_url="https://app.notion.com/p/405d0a5219e480c4b066fb38099e131e">
+    <sql><![CDATA[-- 세션B
+
+
+
+
+
+
+
+-- 3
+BEGIN;
+
+-- 4 (동일 번호 1로 INSERT 시도 → 락 대기)
+INSERT INTO startdbpg.tr_ord_refund_max
+       (refund_req_no ,ord_no ,refund_amt ,refund_reason ,req_st ,req_dtm)
+SELECT COALESCE(MAX(refund_req_no), 0) + 1
+       ,1 ,1000 ,'상품 누락 환불' ,'REQ' ,'2024-01-01'
+FROM   startdbpg.tr_ord_refund_max;
+
+-- 6 (A의 COMMIT 후 기본키 중복 오류)
+-- 7
+ROLLBACK;]]></sql>
+  </sample>
+</samples>

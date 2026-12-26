@@ -1,0 +1,637 @@
+{
+  "version": 1,
+  "title": {
+    "en": "Basic Information",
+    "ko": "기본정보",
+    "ja": "基本情報",
+    "zh_CN": "基本信息"
+  },
+  "fields": [
+    {
+      "id": "tuning_id",
+      "label": {
+        "en": "Tuning ID",
+        "ko": "튜닝 ID",
+        "ja": "チューニング ID",
+        "zh_CN": "调优 ID"
+      },
+      "type": "text",
+      "placeholder": {
+        "en": "Tuning ID",
+        "ko": "튜닝 고유 번호",
+        "ja": "チューニング ID",
+        "zh_CN": "调优 ID"
+      },
+      "tooltip": {
+        "en": "Enter Tuning ID.",
+        "ko": "같은 SQL의 여러 튜닝 작업을 구분하는 식별번호입니다.",
+        "ja": "チューニング IDを入力します。",
+        "zh_CN": "输入调优 ID。"
+      }
+    },
+    {
+      "id": "system_name",
+      "label": {
+        "en": "System Name",
+        "ko": "시스템명",
+        "ja": "システム名",
+        "zh_CN": "系统名称"
+      },
+      "type": "text",
+      "default": "",
+      "tooltip": {
+        "en": "Enter System Name.",
+        "ko": "튜닝 대상 업무 시스템명을 입력합니다.",
+        "ja": "システム名を入力します。",
+        "zh_CN": "输入系统名称。"
+      }
+    },
+    {
+      "id": "module_name",
+      "label": {
+        "en": "Business / Module",
+        "ko": "업무/모듈명",
+        "ja": "業務／モジュール名",
+        "zh_CN": "业务／模块名称"
+      },
+      "type": "text",
+      "tooltip": {
+        "en": "Enter Business / Module.",
+        "ko": "대상 SQL이 속한 업무 또는 모듈입니다.",
+        "ja": "業務／モジュール名を入力します。",
+        "zh_CN": "输入业务／模块名称。"
+      }
+    },
+    {
+      "id": "program_name",
+      "label": {
+        "en": "Program Name",
+        "ko": "프로그램명",
+        "ja": "プログラム名",
+        "zh_CN": "程序名称"
+      },
+      "type": "text",
+      "placeholder": {
+        "en": "Program Name",
+        "ko": "대상 프로그램명",
+        "ja": "プログラム名",
+        "zh_CN": "程序名称"
+      },
+      "tooltip": {
+        "en": "Enter Program Name.",
+        "ko": "대상 SQL을 사용하는 프로그램명을 입력합니다.",
+        "ja": "プログラム名を入力します。",
+        "zh_CN": "输入程序名称。"
+      }
+    },
+    {
+      "id": "sql_type",
+      "label": {
+        "en": "SQL Type",
+        "ko": "SQL 유형",
+        "ja": "SQL 種別",
+        "zh_CN": "SQL 类型"
+      },
+      "type": "combo",
+      "default": "OLTP",
+      "tooltip": {
+        "en": "Select SQL Type.",
+        "ko": "대상 SQL의 용도에 맞는 유형을 선택합니다.",
+        "ja": "SQL 種別を選択します。",
+        "zh_CN": "选择SQL 类型。"
+      },
+      "options": [
+        {
+          "value": "OLTP",
+          "label": "OLTP"
+        },
+        {
+          "value": "List",
+          "label": {
+            "en": "List",
+            "ko": "목록",
+            "ja": "一覧",
+            "zh_CN": "列表"
+          }
+        },
+        {
+          "value": "Report",
+          "label": {
+            "en": "Report",
+            "ko": "보고서",
+            "ja": "レポート",
+            "zh_CN": "报表"
+          }
+        },
+        {
+          "value": "Batch",
+          "label": {
+            "en": "Batch",
+            "ko": "배치",
+            "ja": "バッチ",
+            "zh_CN": "批处理"
+          }
+        },
+        {
+          "value": "Analysis",
+          "label": {
+            "en": "Analysis",
+            "ko": "분석",
+            "ja": "分析",
+            "zh_CN": "分析"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sql_map_id",
+      "label": {
+        "en": "SQL Identifier (SQL Map ID)",
+        "ko": "SQL 식별자(SQL Map ID)",
+        "ja": "SQL 識別子 (SQL Map ID)",
+        "zh_CN": "SQL 标识符 (SQL Map ID)"
+      },
+      "type": "text",
+      "tooltip": {
+        "en": "Enter SQL Identifier (SQL Map ID).",
+        "ko": "애플리케이션에서 대상 SQL을 구분하는 ID입니다.",
+        "ja": "SQL 識別子 (SQL Map ID)を入力します。",
+        "zh_CN": "输入SQL 标识符 (SQL Map ID)。"
+      }
+    },
+    {
+      "id": "environment",
+      "label": {
+        "en": "Environment",
+        "ko": "환경 구분",
+        "ja": "環境区分",
+        "zh_CN": "环境"
+      },
+      "type": "combo",
+      "default": "Prod",
+      "tooltip": {
+        "en": "Select Environment.",
+        "ko": "대상 DB의 서비스 환경입니다.",
+        "ja": "環境区分を選択します。",
+        "zh_CN": "选择环境。"
+      },
+      "options": [
+        {
+          "value": "Prod",
+          "label": {
+            "en": "Production",
+            "ko": "운영",
+            "ja": "本番",
+            "zh_CN": "生产"
+          }
+        },
+        {
+          "value": "Stage",
+          "label": {
+            "en": "Staging",
+            "ko": "스테이징",
+            "ja": "ステージング",
+            "zh_CN": "预发布"
+          }
+        },
+        {
+          "value": "Test",
+          "label": {
+            "en": "Test",
+            "ko": "테스트",
+            "ja": "テスト",
+            "zh_CN": "测试"
+          }
+        }
+      ]
+    },
+    {
+      "id": "dbms",
+      "label": {
+        "en": "DBMS",
+        "ko": "DBMS",
+        "ja": "DBMS",
+        "zh_CN": "DBMS"
+      },
+      "type": "text",
+      "default": "PostgreSQL",
+      "tooltip": {
+        "en": "Enter DBMS.",
+        "ko": "대상 DBMS 제품명입니다.",
+        "ja": "DBMSを入力します。",
+        "zh_CN": "输入DBMS。"
+      }
+    },
+    {
+      "id": "dbms_version",
+      "label": {
+        "en": "DBMS Version",
+        "ko": "DBMS 버전",
+        "ja": "DBMS バージョン",
+        "zh_CN": "DBMS 版本"
+      },
+      "type": "text",
+      "placeholder": {
+        "en": "DBMS Version",
+        "ko": "대상 DB 버전",
+        "ja": "DBMS バージョン",
+        "zh_CN": "DBMS 版本"
+      },
+      "tooltip": {
+        "en": "Enter DBMS Version.",
+        "ko": "튜닝 대상 DBMS의 버전을 입력합니다.",
+        "ja": "DBMS バージョンを入力します。",
+        "zh_CN": "输入DBMS 版本。"
+      }
+    },
+    {
+      "id": "instance_role",
+      "label": {
+        "en": "Instance Role",
+        "ko": "인스턴스 역할",
+        "ja": "インスタンスの役割",
+        "zh_CN": "实例角色"
+      },
+      "type": "combo",
+      "default": "Write",
+      "tooltip": {
+        "en": "Select Instance Role.",
+        "ko": "쓰기 또는 읽기 용도 인스턴스를 구분합니다.",
+        "ja": "インスタンスの役割を選択します。",
+        "zh_CN": "选择实例角色。"
+      },
+      "options": [
+        {
+          "value": "Write",
+          "label": {
+            "en": "Write",
+            "ko": "쓰기",
+            "ja": "書き込み",
+            "zh_CN": "写入"
+          }
+        },
+        {
+          "value": "Read",
+          "label": {
+            "en": "Read",
+            "ko": "읽기",
+            "ja": "読み取り",
+            "zh_CN": "读取"
+          }
+        }
+      ]
+    },
+    {
+      "id": "database_name",
+      "label": {
+        "en": "Database Name",
+        "ko": "DB명",
+        "ja": "データベース名",
+        "zh_CN": "数据库名称"
+      },
+      "type": "text",
+      "placeholder": {
+        "en": "Database Name",
+        "ko": "대상 데이터베이스명",
+        "ja": "データベース名",
+        "zh_CN": "数据库名称"
+      },
+      "tooltip": {
+        "en": "Enter Database Name.",
+        "ko": "대상 데이터베이스 이름을 입력합니다.",
+        "ja": "データベース名を入力します。",
+        "zh_CN": "输入数据库名称。"
+      }
+    },
+    {
+      "id": "schema_name",
+      "label": {
+        "en": "Schema",
+        "ko": "스키마",
+        "ja": "スキーマ",
+        "zh_CN": "模式"
+      },
+      "type": "text",
+      "tooltip": {
+        "en": "Enter Schema.",
+        "ko": "대상 SQL의 주요 스키마입니다.",
+        "ja": "スキーマを入力します。",
+        "zh_CN": "输入模式。"
+      }
+    },
+    {
+      "id": "request_type",
+      "label": {
+        "en": "Request Type",
+        "ko": "접수 유형",
+        "ja": "受付種別",
+        "zh_CN": "受理类型"
+      },
+      "type": "combo",
+      "default": "부하 탐지",
+      "tooltip": {
+        "en": "Select Request Type.",
+        "ko": "부하 탐지로 시작한 작업인지 개선 요청으로 접수한 작업인지 선택합니다.",
+        "ja": "受付種別を選択します。",
+        "zh_CN": "选择受理类型。"
+      },
+      "options": [
+        {
+          "value": "부하 탐지",
+          "label": {
+            "en": "Load Detected",
+            "ko": "부하 탐지",
+            "ja": "負荷検知",
+            "zh_CN": "负载检测"
+          }
+        },
+        {
+          "value": "개선 요청",
+          "label": {
+            "en": "Improvement Request",
+            "ko": "개선 요청",
+            "ja": "改善依頼",
+            "zh_CN": "优化申请"
+          }
+        }
+      ]
+    },
+    {
+      "id": "registered_date",
+      "label": {
+        "en": "Registration Date",
+        "ko": "대상 등록일",
+        "ja": "対象登録日",
+        "zh_CN": "登记日期"
+      },
+      "type": "date",
+      "default": "NOW",
+      "placeholder": "YYYY-MM-DD",
+      "tooltip": {
+        "en": "Choose Registration Date. Defaults to today.",
+        "ko": "부하 또는 개선 요청을 등록한 날짜입니다. 기본값은 오늘입니다.",
+        "ja": "対象登録日を選択します。初期値は今日です。",
+        "zh_CN": "选择登记日期。默认为今天。"
+      }
+    },
+    {
+      "id": "requester",
+      "label": {
+        "en": "Requester",
+        "ko": "요청자",
+        "ja": "依頼者",
+        "zh_CN": "申请人"
+      },
+      "type": "text",
+      "tooltip": {
+        "en": "Enter Requester.",
+        "ko": "개선 요청자입니다. 부하 탐지 건은 비워둘 수 있습니다.",
+        "ja": "依頼者を入力します。",
+        "zh_CN": "输入申请人。"
+      }
+    },
+    {
+      "id": "tuner",
+      "label": {
+        "en": "Tuning Engineer",
+        "ko": "튜너",
+        "ja": "チューニング担当者",
+        "zh_CN": "调优负责人"
+      },
+      "type": "text",
+      "tooltip": {
+        "en": "Enter Tuning Engineer.",
+        "ko": "튜닝 작업 담당자입니다.",
+        "ja": "チューニング担当者を入力します。",
+        "zh_CN": "输入调优负责人。"
+      }
+    },
+    {
+      "id": "tuning_start_date",
+      "label": {
+        "en": "Tuning Start Date",
+        "ko": "튜닝 시작일",
+        "ja": "チューニング開始日",
+        "zh_CN": "调优开始日期"
+      },
+      "type": "date",
+      "default": "NOW",
+      "placeholder": "YYYY-MM-DD",
+      "tooltip": {
+        "en": "Choose Tuning Start Date. Defaults to today.",
+        "ko": "실제 튜닝 작업을 시작한 날짜입니다. 기본값은 오늘입니다.",
+        "ja": "チューニング開始日を選択します。初期値は今日です。",
+        "zh_CN": "选择调优开始日期。默认为今天。"
+      }
+    },
+    {
+      "id": "tuning_result",
+      "label": {
+        "en": "Tuning Result",
+        "ko": "튜닝 결과",
+        "ja": "チューニング結果",
+        "zh_CN": "调优结果"
+      },
+      "type": "combo",
+      "default": "개선",
+      "tooltip": {
+        "en": "Select Tuning Result.",
+        "ko": "튜닝 결과를 개선 또는 정상으로 선택합니다.",
+        "ja": "チューニング結果を選択します。",
+        "zh_CN": "选择调优结果。"
+      },
+      "options": [
+        {
+          "value": "개선",
+          "label": {
+            "en": "Improved",
+            "ko": "개선",
+            "ja": "改善",
+            "zh_CN": "已优化"
+          }
+        },
+        {
+          "value": "정상",
+          "label": {
+            "en": "Normal",
+            "ko": "정상",
+            "ja": "正常",
+            "zh_CN": "正常"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tuning_summary",
+      "label": {
+        "en": "Tuning Summary",
+        "ko": "튜닝 요약",
+        "ja": "チューニング概要",
+        "zh_CN": "调优摘要"
+      },
+      "type": "combo",
+      "tooltip": {
+        "en": "Select Tuning Summary.",
+        "ko": "주요 튜닝 내용을 SQL, 인덱스, 기타 중에서 선택합니다.",
+        "ja": "チューニング概要を選択します。",
+        "zh_CN": "选择调优摘要。"
+      },
+      "options": [
+        {
+          "value": "SQL",
+          "label": {
+            "en": "SQL",
+            "ko": "SQL",
+            "ja": "SQL",
+            "zh_CN": "SQL"
+          }
+        },
+        {
+          "value": "인덱스",
+          "label": {
+            "en": "Index",
+            "ko": "인덱스",
+            "ja": "インデックス",
+            "zh_CN": "索引"
+          }
+        },
+        {
+          "value": "기타",
+          "label": {
+            "en": "Other",
+            "ko": "기타",
+            "ja": "その他",
+            "zh_CN": "其他"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tuning_status",
+      "label": {
+        "en": "Tuning Status",
+        "ko": "튜닝 상태",
+        "ja": "チューニング状況",
+        "zh_CN": "调优状态"
+      },
+      "type": "combo",
+      "default": "튜닝 진행중",
+      "tooltip": {
+        "en": "Select Tuning Status.",
+        "ko": "튜닝과 개발 반영의 현재 진행 단계를 선택합니다.",
+        "ja": "チューニング状況を選択します。",
+        "zh_CN": "选择调优状态。"
+      },
+      "options": [
+        {
+          "value": "튜닝 진행중",
+          "label": {
+            "en": "Tuning in Progress",
+            "ko": "튜닝 진행중",
+            "ja": "チューニング中",
+            "zh_CN": "调优中"
+          }
+        },
+        {
+          "value": "공유완료",
+          "label": {
+            "en": "Shared",
+            "ko": "공유완료",
+            "ja": "共有済み",
+            "zh_CN": "已共享"
+          }
+        },
+        {
+          "value": "개발반영중",
+          "label": {
+            "en": "Deployment in Progress",
+            "ko": "개발반영중",
+            "ja": "反映中",
+            "zh_CN": "上线中"
+          }
+        },
+        {
+          "value": "반영완료",
+          "label": {
+            "en": "Deployed",
+            "ko": "반영완료",
+            "ja": "反映済み",
+            "zh_CN": "已上线"
+          }
+        }
+      ]
+    },
+    {
+      "id": "shared_date",
+      "label": {
+        "en": "Shared Date",
+        "ko": "공유일자",
+        "ja": "共有日",
+        "zh_CN": "共享日期"
+      },
+      "type": "date",
+      "default": "YYYY-MM-DD",
+      "placeholder": "YYYY-MM-DD",
+      "tooltip": {
+        "en": "Choose Shared Date. Initially empty; press Delete to clear.",
+        "ko": "튜닝 결과를 개발 측에 공유한 날짜입니다. 미입력 상태로 시작하며 Delete로 비울 수 있습니다.",
+        "ja": "共有日を選択します。初期値は空欄です。Delete キーで消去できます。",
+        "zh_CN": "选择共享日期。初始为空，按 Delete 清空。"
+      }
+    },
+    {
+      "id": "applied_date",
+      "label": {
+        "en": "Deployment Date",
+        "ko": "반영일자",
+        "ja": "反映日",
+        "zh_CN": "上线日期"
+      },
+      "type": "date",
+      "default": "YYYY-MM-DD",
+      "placeholder": "YYYY-MM-DD",
+      "tooltip": {
+        "en": "Choose Deployment Date. Initially empty; press Delete to clear.",
+        "ko": "개선 내용을 대상 환경에 반영한 날짜입니다. 미입력 상태로 시작하며 Delete로 비울 수 있습니다.",
+        "ja": "反映日を選択します。初期値は空欄です。Delete キーで消去できます。",
+        "zh_CN": "选择上线日期。初始为空，按 Delete 清空。"
+      }
+    },
+    {
+      "id": "time_comparison",
+      "label": {
+        "en": "Before / After Time(Sec)",
+        "ko": "개선 전후 실행시간(초)",
+        "ja": "改善前後 Time(Sec)",
+        "zh_CN": "优化前后 Time(Sec)"
+      },
+      "type": "text",
+      "default": "SQLTIME",
+      "placeholder": "1.320 → 0.010",
+      "tooltip": {
+        "en": "Before / After execution time in seconds, updated from the snapshots to three decimal places.",
+        "ko": "Set Before·Set After로 등록한 실행시간을 초 단위 소수점 세 자리로 자동 표시합니다.",
+        "ja": "Before／After に登録した実行時間を秒単位、小数点以下3桁で自動表示します。",
+        "zh_CN": "自动显示 Before／After 的执行时间，单位为秒，保留三位小数。"
+      }
+    },
+    {
+      "id": "buffers_comparison",
+      "label": {
+        "en": "Before / After Buffers",
+        "ko": "개선 전후 Buffers",
+        "ja": "改善前後 Buffers",
+        "zh_CN": "优化前后 Buffers"
+      },
+      "type": "text",
+      "default": "SQLBUFFERS",
+      "placeholder": "3,000 (hit: 2000, read: 1000) → 30 (hit: 20, read: 10)",
+      "tooltip": {
+        "en": "Before / After total buffers with hit and read counts. Only totals use thousands separators.",
+        "ko": "Set Before·Set After의 Buffers 합계와 hit·read를 자동 표시합니다. 합계에만 천 단위 콤마를 적용합니다.",
+        "ja": "Before／After の Buffers 合計と hit・read を自動表示します。桁区切りは合計のみです。",
+        "zh_CN": "自动显示 Before／After 的 Buffers 总数及 hit、read；仅总数使用千位分隔符。"
+      }
+    }
+  ]
+}
