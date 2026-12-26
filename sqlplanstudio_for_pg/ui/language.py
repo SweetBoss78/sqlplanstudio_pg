@@ -3,7 +3,7 @@
 from PyQt6.QtGui import QActionGroup
 from PyQt6.QtWidgets import QMenu, QMessageBox, QToolButton
 
-from .i18n import LANGUAGES, catalog, save_locale, tr, _initial_locale
+from .i18n import LANGUAGES, catalog, save_locale, startup_locale, tr
 
 
 def create_language_button(parent, show_status):
@@ -18,7 +18,7 @@ def create_language_button(parent, show_status):
     group = QActionGroup(menu)
     group.setExclusive(True)
     actions = {}
-    selected = _initial_locale()
+    selected = startup_locale()
 
     def refresh():
         actions[selected].setChecked(True)

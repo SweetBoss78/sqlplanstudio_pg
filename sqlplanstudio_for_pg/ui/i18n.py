@@ -3,23 +3,13 @@
 from pathlib import Path
 
 from common.i18n import ActionText, MessageCatalog, activate
-from common.ui_settings import read_ui_settings, update_ui_settings
+from common.ui_settings import update_ui_settings
 
 
 LOCALES = Path(__file__).resolve().parents[1] / 'resources/locales'
 from ..paths import SETTINGS_PATH
+from ..startup_locale import startup_locale
 LANGUAGES = {'en': 'English', 'ko': '한국어', 'ja': '日本語', 'zh_CN': '简体中文'}
-
-
-def _initial_locale():
-    try:
-        setting = read_ui_settings(SETTINGS_PATH)
-        locale = setting.get('ui_locale', 'en') if isinstance(setting, dict) else 'en'
-        if isinstance(locale, str) and locale in LANGUAGES and (LOCALES / f'{locale}.json').is_file():
-            return locale
-    except (OSError, ValueError):
-        pass
-    return 'en'
 
 
 def save_locale(locale):
@@ -31,7 +21,7 @@ def save_locale(locale):
     update_ui_settings(SETTINGS_PATH, {'ui_locale': locale})
 
 
-catalog = MessageCatalog(LOCALES, _initial_locale())
+catalog = MessageCatalog(LOCALES, startup_locale())
 
 
 def tr(key, **values):

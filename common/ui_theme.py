@@ -242,6 +242,10 @@ QPushButton[iconOnly="true"]:hover {{ background: {c['hover']}; }}
     return style
 
 
+# Used until the user picks a theme.
+DEFAULT_THEME = 'sweet_orange'
+
+
 class ThemeManager(QObject):
     changed = pyqtSignal()
 
@@ -251,7 +255,7 @@ class ThemeManager(QObject):
         self.settings_path = Path(settings_path)
         self.style_extensions = list(style_extensions)
         self._arrow_directory = QTemporaryDir()
-        self.theme_id = 'white'
+        self.theme_id = DEFAULT_THEME
         try:
             setting = read_ui_settings(self.settings_path)
             if isinstance(setting, dict) and isinstance(setting.get('theme_id'), str) and setting['theme_id'] in THEMES:
