@@ -4,7 +4,7 @@ from .i18n import tr, action as ui_action
 
 from PyQt6.QtCore import QAbstractTableModel, QModelIndex, Qt
 from PyQt6.QtGui import QColor, QKeySequence
-from common.ui_theme import theme_color
+from common.ui_theme import theme_color, themed_style
 from common.ui_fonts import apply_code_font
 from common.ui_view_selector import ViewSelector
 from common.ui_panels import configure_result_body
@@ -86,6 +86,14 @@ class QueryResultView(QWidget):
         self.row_limit_combo.setToolTip(tr('ui.query_result.row_limit_hint'))
         header.addWidget(self.row_limit_combo)
         header.addSpacing(12)
+        # The grid can look complete, so a capped result needs a visible warning.
+        self.limit_notice = QLabel()
+        self.limit_notice.setTextFormat(Qt.TextFormat.PlainText)
+        self.limit_notice.setToolTip(tr('ui.query_result.partial_timing_hint'))
+        themed_style(self.limit_notice, 'QLabel {color:@warning_text@;background:@warning_bg@;'
+                     'border:1px solid @warning@;border-radius:4px;padding:3px 8px;font-weight:600;}')
+        self.limit_notice.hide()
+        header.addWidget(self.limit_notice)
         header.addWidget(self.info, 1)
         layout.addLayout(header)
         self.model = QueryTableModel(self)
@@ -142,6 +150,7 @@ class QueryResultView(QWidget):
         self.error_text.clear()
         self.text.clear()
         self._text_ready = False
+        self.limit_notice.hide()
         self.info.setText(message)
         self.info.setToolTip('')
         self._change_view(self.view_switch.isChecked())
@@ -159,9 +168,11 @@ class QueryResultView(QWidget):
         self.text.clear()
         self._text_ready = False
         self._change_view(self.view_switch.isChecked())
-        limit = tr('ui.query_result.truncated_rows', p0=f'{len(result.rows):,}') if result.truncated else ''
-        self.info.setText(tr('ui.query_result.rows_time_sec_14bae05b', p0=len(result.rows), p1=elapsed, p2=limit))
-        self.info.setToolTip(tr('ui.query_result.partial_timing_hint'))
+        self.limit_notice.setText(tr('ui.query_result.truncated_rows', p0=f'{len(result.rows):,}'))
+        self.limit_notice.setVisible(result.truncated)
+        key = 'ui.query_result.rows_time_sec_14bae05b' if result.truncated else 'ui.query_result.all_rows_time'
+        self.info.setText(tr(key, p0=len(result.rows), p1=elapsed, p2=''))
+        self.info.setToolTip(tr('ui.query_result.partial_timing_hint') if result.truncated else '')
         self.table.resizeColumnsToContents()
         for column in range(self.model.columnCount()):
             self.table.setColumnWidth(column, min(400, max(60, self.table.columnWidth(column))))
