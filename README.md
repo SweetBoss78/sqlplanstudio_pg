@@ -1,82 +1,84 @@
 # SQL Plan Studio for PostgreSQL
 
-현업 SQL 튜너가 자신의 일을 줄이려고 AI로 직접 만든 PostgreSQL 튜닝 도구입니다.
+English | [한국어](README.ko.md)
 
-- 측정, 분석, 비교, 결과서 작성처럼 튜너가 반복하는 작업을 줄여 줍니다.
-- AI가 알아서 튜닝해 주는 도구는 아닙니다. 판단은 튜너가 합니다.
-- AI 없이도 쓸 수 있고, AI를 연결하면 SQL 점검과 변경이 더 편해집니다.
+A PostgreSQL tuning tool that a working SQL tuner built with AI to cut down their own workload.
 
-## 주요 기능
+- It reduces the work tuners repeat every day: measuring, analyzing, comparing and writing reports.
+- It does not tune SQL on its own. The tuner makes the decisions.
+- It works without AI. Connect an AI to make checking and rewriting SQL easier.
 
-- **실행계획 분석:** 시간과 Buffers를 많이 쓰는 구간을 바로 찾습니다.
-- **AI SQL Checker:** SQL 작성 시 지켜야 할 30개 항목을 점검합니다.
-- **AI SQL Rewrite:** 튜닝 기법을 골라 SQL을 바꾸고, 전후를 비교한 뒤 적용합니다.
-- **오브젝트 분석:** 테이블 통계, 인덱스, 컬럼 사용 현황, Access Path를 보여줍니다.
-- **튜닝 결과서:** 개선전과 개선후를 비교한 결과서를 만듭니다.
+## Main features
 
-## 화면
+- **Execution plan analysis:** Find the steps that use the most time and buffers.
+- **AI SQL Checker:** Check SQL against 30 rules to follow when writing SQL.
+- **AI SQL Rewrite:** Choose a tuning technique, compare the SQL before and after, then apply it.
+- **Object analysis:** See table statistics, indexes, column usage and access paths.
+- **Tuning report:** Create a report that compares the results before and after tuning.
 
-샘플 DB에서 찍은 영어 화면입니다. 한국어, 일본어, 중국어 화면도 지원합니다.
+## Screenshots
 
-**실행계획 분석** - 실행계획 왼쪽에 단계별 시간과 Buffers 비중을 표시합니다.
+These screens use a sample database. The program is available in English, Korean, Japanese and Chinese.
+
+**Execution plan analysis** - Shows each step's share of time and buffers to the left of the plan.
 
 ![Execution plan with time and buffer share per step](docs/images/execution_plan.png)
 
-**개선전·개선후 비교** - 등록한 두 SQL과 실행계획을 나란히 보여줍니다.
+**Before and after comparison** - Shows two registered SQL statements and their execution plans side by side.
 
 ![Before and after comparison of SQL and execution plans](docs/images/before_after.png)
 
-**AI SQL Rewrite** - AI를 활용해 SQL을 재작성합니다.
+**AI SQL Rewrite** - Rewrites SQL with the help of AI.
 
 ![Original SQL and rewritten SQL side by side](docs/images/sql_rewrite.png)
 
-**Access Path** - 실행된 SQL들을 파싱해 Access path를 분석합니다.
+**Access Path** - Parses the SQL that has been run and analyzes its access paths.
 
 ![Search conditions and matching indexes for a table](docs/images/access_path.png)
 
-## 설치 (Windows x64)
+## Install (Windows x64)
 
-1. [최신 버전 다운로드](../../releases/latest)에서 `sqlplanstudio_pg_v….zip`을 받습니다.
-2. ZIP을 폴더째 풉니다. EXE만 따로 옮기면 실행되지 않습니다.
-3. 폴더 안의 `sqlplanstudio_pg_v….exe`를 실행합니다. Python은 설치하지 않아도 됩니다.
+1. Get `sqlplanstudio_pg_v….zip` from the [latest release](../../releases/latest).
+2. Extract the whole folder. The program does not run if you move only the EXE.
+3. Run `sqlplanstudio_pg_v….exe` in the folder. You do not need to install Python.
 
-서명하지 않은 프로그램이라 "Windows의 PC 보호" 창이 나올 수 있습니다. 이 페이지에서 받은 파일이라면 `추가 정보 → 실행`을 누르세요.
+The program is not code-signed, so "Windows protected your PC" may appear. If you downloaded the file from this page, select `More info → Run anyway`.
 
-## AI 기능을 쓰려면
+## To use the AI features
 
-프로그램은 무료이지만 **AI 사용료는 포함되어 있지 않습니다.** AI 기능을 쓰려면 아래 둘 중 하나를 각자 준비해야 합니다.
+The program is free, but **AI usage is not included.** To use the AI features, you need one of the following.
 
-- **유료 구독:** ChatGPT 또는 Claude를 구독하고, PC에 Codex CLI 또는 Claude Code를 설치해 로그인합니다.
-- **API 키:** OpenAI(GPT), Claude, Gemini, DeepSeek 중 한 곳에서 API 키를 발급받아 등록합니다. 쓴 만큼 요금이 나옵니다.
+- **Paid subscription:** Subscribe to ChatGPT or Claude, then install Codex CLI or Claude Code on your PC and sign in.
+- **API key:** Get an API key from OpenAI (GPT), Claude, Gemini or DeepSeek and register it in the program. You pay for what you use.
 
-AI SQL Checker, AI SQL Rewrite처럼 AI가 들어가는 기능에만 필요합니다. 실행계획 분석, 오브젝트 조회, 튜닝 결과서 만들기는 AI 없이도 사용할 수 있습니다.
+This is only for features that use AI, such as AI SQL Checker and AI SQL Rewrite. You can analyze execution plans, look up objects and create tuning reports without AI.
 
-## 사용 전에 알아두세요
+## Before you use it
 
-- **Analyze는 SQL을 실제로 실행합니다.** 운영 DB에서는 주의하세요.
-- **AI 기능을 쓰면** SQL, 실행계획, 테이블 정보가 직접 등록한 AI 서비스로 전송됩니다.
-- **비밀번호와 API 키**는 Windows 자격 증명 관리자에 저장됩니다.
-- **실행 기록**에는 SQL, DB 주소, 계정명이 암호화되지 않은 상태로 남습니다. 폴더를 공유할 때 주의하세요.
-- 설정과 기록 위치: `%LOCALAPPDATA%\DBForge\SQLPlanStudio`
+- **Analyze actually runs the SQL.** Be careful on production databases.
+- **When you use an AI feature,** the SQL, execution plan and table information are sent to the AI service you registered.
+- **Passwords and API keys** are stored in Windows Credential Manager.
+- **Execution history** keeps SQL, database addresses and account names unencrypted. Be careful when you share the folder.
+- Settings and history are in `%LOCALAPPDATA%\DBForge\SQLPlanStudio`.
 
-## 소스에서 실행하기
+## Run from source
 
-Python 3.14가 필요합니다.
+Python 3.14 is required.
 
 ```
 setup_sqlplanstudio.bat
 run_sqlplanstudio.bat
 ```
 
-실행 파일을 만드는 방법은 [windows_distribution.md](sqlplanstudio_for_pg/docs/windows_distribution.md)를 참고하세요.
+To build the EXE, see [windows_distribution.md](sqlplanstudio_for_pg/docs/windows_distribution.md) (in Korean).
 
-## 라이선스
+## License
 
 Copyright (C) 2026 Sweet Data Story
 
-이 프로그램은 [GNU GPL 버전 3](LICENSE)으로 배포하는 자유 소프트웨어이며, 어떠한 보증도 하지 않습니다.
-함께 사용한 구성 요소는 [THIRD_PARTY_NOTICES.md](packaging/THIRD_PARTY_NOTICES.md)에 있습니다.
+This program is free software under the [GNU GPL version 3](LICENSE) and comes with no warranty.
+Third-party components are listed in [THIRD_PARTY_NOTICES.md](packaging/THIRD_PARTY_NOTICES.md).
 
-## 문의
+## Contact
 
 sweetdatastory@gmail.com · https://sweetdatastory.oopy.io
