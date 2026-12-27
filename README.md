@@ -22,15 +22,15 @@
 
 ![Execution plan with time and buffer share per step](docs/images/execution_plan.png)
 
-**개선전·개선후 비교** - 등록한 두 SQL과 실행계획을 나란히 보여줍니다. 화면의 수치는 이 예제 한 건의 측정값이며, 데이터와 캐시 상태에 따라 달라집니다.
+**개선전·개선후 비교** - 등록한 두 SQL과 실행계획을 나란히 보여줍니다.
 
 ![Before and after comparison of SQL and execution plans](docs/images/before_after.png)
 
-**AI SQL Rewrite** - AI가 바꾼 부분을 원본과 비교해서 보고, 적용할지 직접 결정합니다.
+**AI SQL Rewrite** - AI를 활용해 SQL을 재작성합니다.
 
 ![Original SQL and rewritten SQL side by side](docs/images/sql_rewrite.png)
 
-**Access Path** - `pg_stat_statements`에 기록된 SQL의 조회 조건과 그 조건에 맞는 인덱스를 보여줍니다.
+**Access Path** - 실행된 SQL들을 파싱해 Access path를 분석합니다.
 
 ![Search conditions and matching indexes for a table](docs/images/access_path.png)
 
