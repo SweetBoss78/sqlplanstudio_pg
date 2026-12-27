@@ -1,6 +1,6 @@
 """Markdown 문서의 미리보기와 원문을 표시하는 공통 팝업."""
 
-from common.i18n import tr, action as ui_action, enabled
+from common.i18n import tr, action as ui_action, enabled, msg
 
 from pathlib import Path
 import re
@@ -17,7 +17,7 @@ from .ui_fonts import apply_code_font
 
 
 class MarkdownPreviewDialog(QDialog):
-    def __init__(self, title: str, markdown: str, parent=None, *, export_name: str = "튜닝결과서") -> None:
+    def __init__(self, title: str, markdown: str, parent=None, *, export_name: str | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setModal(False)
@@ -63,12 +63,13 @@ class MarkdownPreviewDialog(QDialog):
         layout.addWidget(footer)
         self.set_markdown(markdown, export_name=export_name)
 
-    def set_markdown(self, markdown: str, *, export_name: str = "튜닝결과서") -> None:
+    def set_markdown(self, markdown: str, *, export_name: str | None = None) -> None:
         self._markdown = markdown
+        export_name = export_name or msg("튜닝결과서")
         name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", export_name.strip()).rstrip(". ")
         if re.fullmatch(r"(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?", name, re.IGNORECASE):
             name = "_" + name
-        self._export_name = name[:200].rstrip(". ") or "튜닝결과서"
+        self._export_name = name[:200].rstrip(". ") or msg("튜닝결과서")
         self.export_status.clear()
         self.export_status.setToolTip("")
         self.preview.set_markdown(markdown)

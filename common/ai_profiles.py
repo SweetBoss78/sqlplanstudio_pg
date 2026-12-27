@@ -13,7 +13,7 @@ from .ai_model_catalog import (
     CLAUDE_FAST_MODELS, CLAUDE_DEEP_MODELS, GEMINI_FAST_MODELS, GEMINI_DEEP_MODELS,
     models_for_provider,
 )
-from .i18n import tr
+from .i18n import tr, msg
 
 
 class AIProfileStoreError(ValueError):
@@ -47,13 +47,13 @@ class AIProfile:
         for name in ("id", "name"):
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip() or any(ord(c) < 32 for c in value):
-                raise AIProfileStoreError("AI API명을 올바르게 입력하세요.")
+                raise AIProfileStoreError(msg('AI API명을 올바르게 입력하세요.'))
         if self.fast_provider not in SUPPORTED_PROVIDERS or self.deep_provider not in SUPPORTED_PROVIDERS:
-            raise AIProfileStoreError("지원하는 AI Provider는 GPT, DeepSeek, Claude, Gemini입니다.")
+            raise AIProfileStoreError(msg('지원하는 AI Provider는 GPT, DeepSeek, Claude, Gemini입니다.'))
         for mode in ('fast', 'deep'):
             key = getattr(self, f'{mode}_api_key')
             if not isinstance(key, str) or (not key and not allow_missing_secrets and self.execution_mode == 'api') or any(c.isspace() or ord(c) < 32 for c in key):
-                raise AIProfileStoreError(f'{mode.title()} API Key를 올바르게 입력하세요.')
+                raise AIProfileStoreError(msg('{p0} API Key를 올바르게 입력하세요.', p0=mode.title()))
         for mode in ('fast', 'deep'):
             for field_name, required in ((mode + '_model', True),
                                          ('cli_' + mode + '_model', self.execution_mode == 'cli')):
@@ -62,13 +62,13 @@ class AIProfile:
                         or any(c.isspace() or ord(c) < 32 for c in value)):
                     raise AIProfileStoreError(tr('ai.settings.invalid_model', fallback='Enter a {mode} model ID without whitespace (up to 256 characters).', mode=mode.title()))
         if self.choice_provider != "JEV":
-            raise AIProfileStoreError("Choice Provider는 Jev를 선택하세요.")
+            raise AIProfileStoreError(msg('Choice Provider는 Jev를 선택하세요.'))
         if self.choice_model not in tuple(model_id for _name, model_id in CHOICE_MODELS):
-            raise AIProfileStoreError("Choice 모델은 Jev 목록에서 선택하세요.")
+            raise AIProfileStoreError(msg('Choice 모델은 Jev 목록에서 선택하세요.'))
         if not isinstance(self.choice_api_key, str) or any(
             c.isspace() or ord(c) < 32 for c in self.choice_api_key
         ):
-            raise AIProfileStoreError("Choice API Key를 올바르게 입력하세요.")
+            raise AIProfileStoreError(msg('Choice API Key를 올바르게 입력하세요.'))
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,11 +85,11 @@ class AIProfileCatalog:
         for profile in self.profiles:
             profile.validate(allow_missing_secrets=allow_missing_secrets)
             if profile.id in ids or profile.name.casefold() in names:
-                raise AIProfileStoreError("AI API명 또는 ID가 중복되었습니다.")
+                raise AIProfileStoreError(msg('AI API명 또는 ID가 중복되었습니다.'))
             ids.add(profile.id)
             names.add(profile.name.casefold())
         if self.selected_id is not None and self.selected_id not in ids:
-            raise AIProfileStoreError("선택한 AI 프로필이 목록에 없습니다.")
+            raise AIProfileStoreError(msg('선택한 AI 프로필이 목록에 없습니다.'))
 
 
 class AIProfileStore(SecureProfileStore):

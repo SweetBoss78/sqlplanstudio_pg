@@ -1,6 +1,7 @@
 """Rpt 기본정보·비교·참고정보 화면과 개선 전후 원문 스냅샷."""
 
 from .i18n import SETTINGS_PATH, catalog, tr
+from common.i18n import msg
 
 import re
 from datetime import datetime
@@ -457,7 +458,7 @@ class ReportPanel(QWidget):
         else:
             self._after_revision += 1
             self.basic_info_editor.set_text_value(
-                "tuning_id", datetime.now().strftime("튜닝결과서_%Y%m%d_%H%M%S")
+                "tuning_id", msg("튜닝결과서") + datetime.now().strftime("_%Y%m%d_%H%M%S")
             )
         side.set_snapshot(sql, plan, summary)
         if before and degradation_causes is not None:

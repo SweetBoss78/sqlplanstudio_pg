@@ -50,7 +50,8 @@ def select_rewrite_prompt(checker):
         row.setFlags(row.flags() | Qt.ItemFlag.ItemIsUserCheckable)
         row.setCheckState(Qt.CheckState.Checked)
         listing.addItem(row)
-        candidates[item_id] = {'item': item, 'initial_verdict': answer.get('choice'), 'details': details}
+        candidates[item_id] = {'item': {key: value for key, value in item.items() if key != 'ai_item'},
+                               'initial_verdict': answer.get('choice'), 'details': details}
     if not candidates:
         empty = QLabel(tr('checker.rewrite.no_candidates'))
         empty.setWordWrap(True)

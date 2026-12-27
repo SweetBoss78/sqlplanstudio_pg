@@ -1,6 +1,7 @@
 """SQL·원문·Parsed 지표를 근거로 성능 저하 원인을 심층 검토한다."""
 
 from dataclasses import asdict, dataclass
+from common.i18n import msg, output_language
 import json
 import re
 
@@ -109,13 +110,18 @@ def _review_schema(slow_count: int) -> dict:
 _SENTENCE_BREAK = re.compile(r"(?<=[.!?。！？])\s+(?=\S)")
 
 
+def _sentence_limit() -> int:
+    # The same content needs more characters in English than in Korean, Japanese or Chinese.
+    return 260 if output_language() == "English" else 120
+
+
 def _explanation(value: object) -> str:
     sentences = validate_text_items(value)
     if not 1 <= len(sentences) <= 2 or any(
-        not sentence or len(sentence) > 120 or _SENTENCE_BREAK.search(sentence)
+        not sentence or len(sentence) > _sentence_limit() or _SENTENCE_BREAK.search(sentence)
         for sentence in sentences
     ):
-        raise AITextError("AI 원인 설명이 두 문장 또는 문장 길이 제한을 벗어나 적용하지 않았습니다.")
+        raise AITextError(msg('AI 원인 설명이 두 문장 또는 문장 길이 제한을 벗어나 적용하지 않았습니다.'))
     return " ".join(sentences)
 
 
@@ -128,7 +134,7 @@ def review_causes(profile: AIProfile, source: CausePolishSource, *, cancellation
         try:
             result = analyze_plan(AnalysisInput(sql_text=source.sql, plan_text=source.plan))
         except AnalysisError:
-            raise AITextError("Before 실행계획의 Parsed 정보를 준비하지 못했습니다. 실행계획 원문을 확인하세요.") from None
+            raise AITextError(msg('Before 실행계획의 Parsed 정보를 준비하지 못했습니다. 실행계획 원문을 확인하세요.')) from None
         parsed_plan = serialize_parsed_plan(result)
         if not slow_elements:
             slow_elements = build_degradation_causes(result)
@@ -151,19 +157,19 @@ def review_causes(profile: AIProfile, source: CausePolishSource, *, cancellation
     try:
         data = json.loads(text)
     except ValueError:
-        raise AITextError("AI 심층 분석 결과의 형식이 올바르지 않습니다.") from None
+        raise AITextError(msg('AI 심층 분석 결과의 형식이 올바르지 않습니다.')) from None
     reviewed = data.get("slow_elements") if isinstance(data, dict) else None
     additional = data.get("additional_causes") if isinstance(data, dict) else None
     if (
         not isinstance(reviewed, list) or not isinstance(additional, list)
         or len(reviewed) != len(slow_elements) or not 1 <= len(reviewed) + len(additional) <= 10
     ):
-        raise AITextError("AI 심층 분석의 원인 항목이 올바르지 않아 적용하지 않았습니다.")
+        raise AITextError(msg('AI 심층 분석의 원인 항목이 올바르지 않아 적용하지 않았습니다.'))
     explanations = {}
     for item in reviewed:
         index = item.get("source_index") if isinstance(item, dict) else None
         if type(index) is not int or not 0 <= index < len(slow_elements) or index in explanations:
-            raise AITextError("AI가 추출된 느린 요소를 누락하거나 중복하여 적용하지 않았습니다.")
+            raise AITextError(msg('AI가 추출된 느린 요소를 누락하거나 중복하여 적용하지 않았습니다.'))
         explanations[index] = _explanation(item.get("sentences"))
     items, indents = [], []
     for index, basic_text in enumerate(slow_elements):
@@ -171,10 +177,10 @@ def review_causes(profile: AIProfile, source: CausePolishSource, *, cancellation
         indents.extend((1, 2))
     for item in additional:
         if not isinstance(item, dict):
-            raise AITextError("AI 추가 원인 형식이 올바르지 않습니다.")
+            raise AITextError(msg('AI 추가 원인 형식이 올바르지 않습니다.'))
         summary = validate_text_items([item.get("summary")])[0]
-        if not summary or len(summary) > 120 or _SENTENCE_BREAK.search(summary):
-            raise AITextError("AI 추가 원인 요약이 너무 길거나 비어 있어 적용하지 않았습니다.")
-        items.extend((f"추가 원인: {summary}", _explanation(item.get("sentences"))))
+        if not summary or len(summary) > _sentence_limit() or _SENTENCE_BREAK.search(summary):
+            raise AITextError(msg('AI 추가 원인 요약이 너무 길거나 비어 있어 적용하지 않았습니다.'))
+        items.extend((msg('추가 원인: {p0}', p0=summary), _explanation(item.get("sentences"))))
         indents.extend((1, 2))
     return CauseReviewResult(tuple(items), tuple(indents))

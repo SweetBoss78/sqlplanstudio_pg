@@ -1,6 +1,7 @@
 """Request a SQL rewrite using cursor/selection hints to identify the target."""
 
 from dataclasses import dataclass, replace
+from common.i18n import msg
 import json
 import re
 
@@ -196,9 +197,9 @@ def rewrite_sql(profile: AIProfile, source: SqlRewriteSource, prompt: RewritePro
     require_ai_request(profile, 'deep' if deep else 'fast')
     profile.validate(allow_missing_secrets=True)
     if not source.full_sql.strip():
-        raise AITextError("변경할 SQL 또는 선택 영역이 비어 있습니다.")
+        raise AITextError(msg('변경할 SQL 또는 선택 영역이 비어 있습니다.'))
     if prompt.selection_required and not source.has_selection:
-        raise AITextError("변환할 인라인 뷰를 먼저 블록으로 선택하세요.")
+        raise AITextError(msg('변환할 인라인 뷰를 먼저 블록으로 선택하세요.'))
     replace_entire = prompt.result_scope == "full_sql" or prompt.id in FULL_STATEMENT_REWRITES
     prefix = source.full_sql[:source.start]
     cursor_prefix = source.full_sql[:source.cursor_offset]
@@ -309,39 +310,39 @@ def rewrite_sql(profile: AIProfile, source: SqlRewriteSource, prompt: RewritePro
     try:
         data = json.loads(response)
     except ValueError:
-        raise AITextError("AI SQL 변경 결과의 JSON 형식이 올바르지 않습니다.") from None
+        raise AITextError(msg('AI SQL 변경 결과의 JSON 형식이 올바르지 않습니다.')) from None
     if not isinstance(data, dict) or not isinstance(data.get("sql"), str) or not isinstance(data.get("explanation"), str):
-        raise AITextError("AI 응답에 SQL과 변경 설명이 없습니다.")
+        raise AITextError(msg('AI 응답에 SQL과 변경 설명이 없습니다.'))
     sql = data["sql"]
     if not selected_ids:
         verdict = data.get("equivalence")
         basis = data.get("basis")
         if not isinstance(basis, str) or not basis.strip():
             verdict = "blocked"
-            basis = "결과 동일성의 근거가 제공되지 않았습니다."
+            basis = msg('결과 동일성의 근거가 제공되지 않았습니다.')
         warnings = data.get("warnings")
         if verdict != "equivalent" or warnings != []:
-            reason = basis.strip() if verdict in ("blocked", "no_target") else "결과 동일성 판정이 누락되었습니다."
+            reason = basis.strip() if verdict in ("blocked", "no_target") else msg('결과 동일성 판정이 누락되었습니다.')
             if verdict == "equivalent":
-                reason = "경고가 포함되어 결과 동일성을 확인할 수 없습니다."
+                reason = msg('경고가 포함되어 결과 동일성을 확인할 수 없습니다.')
                 if isinstance(warnings, list):
                     reason += " " + " ".join(w for w in warnings if isinstance(w, str))
-            title = "변경 대상 없음" if verdict == "no_target" else "변경 불가"
+            title = msg('변경 대상 없음') if verdict == "no_target" else msg('변경 불가')
             return SqlRewriteResult(source.full_sql if replace_entire else source.target_sql,
                                     source.full_sql, f"{title} · {reason}", replace_entire_sql=replace_entire)
         if basis.strip() != data["explanation"].strip():
-            data["explanation"] += "\n동등성 근거 · " + basis.strip()
+            data["explanation"] += msg('\n동등성 근거 · ') + basis.strip()
     item_results = validate_item_results(data, selected_ids) if selected_ids else ()
     warnings = data.get("warnings")
     if not isinstance(warnings, list) or any(not isinstance(item, str) or not item.strip() for item in warnings):
-        raise AITextError("AI 응답의 SQL 변경 경고 형식이 올바르지 않습니다.")
+        raise AITextError(msg('AI 응답의 SQL 변경 경고 형식이 올바르지 않습니다.'))
     if not sql.strip() or sql.lstrip().startswith("```") or any(ord(char) < 32 and char not in "\t\r\n" for char in sql):
-        raise AITextError("AI가 올바른 SQL 텍스트를 반환하지 않아 적용하지 않았습니다.")
+        raise AITextError(msg('AI가 올바른 SQL 텍스트를 반환하지 않아 적용하지 않았습니다.'))
     # Whole-statement responses allow replacement of an inferred complete SQL unit.
     original = source.full_sql if replace_entire else source.target_sql
     sql = _normalize_rewrite_boundary(sql, original)
     if sql.strip() == original.strip() and any(row['status'] == 'applied' for row in item_results):
-        raise AITextError('AI가 반영했다고 응답했지만 SQL이 변경되지 않아 기존 SQL을 유지했습니다.')
+        raise AITextError(msg('AI가 반영했다고 응답했지만 SQL이 변경되지 않아 기존 SQL을 유지했습니다.'))
     if prompt.id in FULL_STATEMENT_REWRITES:
         sql = ensure_change_comments(original, sql)
     sql = inline_single_change_comments(sql)

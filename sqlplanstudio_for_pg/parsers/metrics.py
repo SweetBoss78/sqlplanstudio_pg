@@ -1,6 +1,7 @@
 """원시 실행계획으로부터 UI와 독립적인 분석 지표를 계산한다."""
 
 from copy import deepcopy
+from common.i18n import msg
 from dataclasses import fields
 import math
 
@@ -71,22 +72,22 @@ def _tree(result: AnalysisResult) -> tuple[PlanNode, dict[int, list[PlanNode]]]:
     roots: list[PlanNode] = []
     for node in result.nodes:
         if node.id in seen or node.id < 1:
-            raise AnalysisError(AnalysisErrorCode.INVALID_PLAN, "노드 ID가 중복되거나 잘못되었습니다.")
+            raise AnalysisError(AnalysisErrorCode.INVALID_PLAN, msg('노드 ID가 중복되거나 잘못되었습니다.'))
         if node.parent_id is None:
             roots.append(node)
             expected_depth = 0
         else:
             parent = seen.get(node.parent_id)
             if parent is None:
-                raise AnalysisError(AnalysisErrorCode.INVALID_PLAN, "부모 노드가 없거나 부모 우선 순서가 아닙니다.")
+                raise AnalysisError(AnalysisErrorCode.INVALID_PLAN, msg('부모 노드가 없거나 부모 우선 순서가 아닙니다.'))
             children[parent.id].append(node)
             expected_depth = parent.depth + 1
         if node.depth != expected_depth:
-            raise AnalysisError(AnalysisErrorCode.INVALID_PLAN, "노드 깊이와 부모 관계가 일치하지 않습니다.")
+            raise AnalysisError(AnalysisErrorCode.INVALID_PLAN, msg('노드 깊이와 부모 관계가 일치하지 않습니다.'))
         seen[node.id] = node
         children[node.id] = []
     if len(roots) != 1:
-        raise AnalysisError(AnalysisErrorCode.INVALID_PLAN, "분석 결과에는 루트가 하나 필요합니다.")
+        raise AnalysisError(AnalysisErrorCode.INVALID_PLAN, msg('분석 결과에는 루트가 하나 필요합니다.'))
     return roots[0], children
 
 
@@ -110,7 +111,7 @@ def calculate_metrics(parsed: AnalysisResult) -> AnalysisResult:
             value = getattr(record, item.name)
             if isinstance(value, float) and not math.isfinite(value):
                 setattr(record, item.name, None)
-                warn("non_finite", f"{item.name}의 NaN/Infinity를 None으로 정리했습니다.")
+                warn("non_finite", msg('{p0}의 NaN/Infinity를 None으로 정리했습니다.', p0=item.name))
 
     for node in result.nodes:
         for name in _DERIVED:
@@ -135,7 +136,7 @@ def calculate_metrics(parsed: AnalysisResult) -> AnalysisResult:
                 (node.rows_removed_by_join_filter, node.loops, node.join_filter_x_loops),
             )
         ):
-            warn("overflow", "반복 횟수를 곱한 지표가 수치 범위를 초과하여 None으로 남깁니다.", node)
+            warn("overflow", msg('반복 횟수를 곱한 지표가 수치 범위를 초과하여 None으로 남깁니다.'), node)
 
     # 부모 우선 목록의 역순으로 중첩 컨테이너까지 처리한다.
     for node in reversed(result.nodes):
@@ -159,7 +160,7 @@ def calculate_metrics(parsed: AnalysisResult) -> AnalysisResult:
         )
         if ((node.cum_end_ms is not None and child_ms is not None and child_ms > node.cum_end_ms)
                 or (node.buffers_total is not None and child_buffers is not None and child_buffers > node.buffers_total)):
-            warn("exclusive_clamped", "자식 합계가 부모보다 커서 파생 연산 지표의 하한을 0으로 제한했습니다.", node)
+            warn("exclusive_clamped", msg('자식 합계가 부모보다 커서 파생 연산 지표의 하한을 0으로 제한했습니다.'), node)
 
     # 루트가 전체 실행의 기준이다. 자식 최대값으로 전체 버퍼를 대체하지 않는다.
     result.meta.total_buffers_hit = root.buffers_hit
@@ -185,7 +186,7 @@ def calculate_metrics(parsed: AnalysisResult) -> AnalysisResult:
         node.loops_ratio_max = _ratio(node.loops, loops_max)
 
     if any(n.cum_end_ms is not None for n in result.nodes):
-        warn("time_estimate", "누적/연산 시간은 loops와 자식 합계로 계산한 참고 지표입니다. 반복·병렬 실행의 벽시계 시간 점유율이 아니며 비율이 1을 넘을 수 있습니다.")
+        warn("time_estimate", msg('누적/연산 시간은 loops와 자식 합계로 계산한 참고 지표입니다. 반복·병렬 실행의 벽시계 시간 점유율이 아니며 비율이 1을 넘을 수 있습니다.'))
     if filter_values or join_values:
-        warn("observed_filter_ratio", "필터 제거 비율의 분모는 관측된 일반 연산자 값의 합계입니다. 누락 지표는 분모에서 제외합니다.")
+        warn("observed_filter_ratio", msg('필터 제거 비율의 분모는 관측된 일반 연산자 값의 합계입니다. 누락 지표는 분모에서 제외합니다.'))
     return result

@@ -1,6 +1,7 @@
 """PostgreSQL 오브젝트 식별과 읽기 전용 메타데이터 조회."""
 
 from dataclasses import dataclass
+from .i18n import msg
 import re
 
 from .db_profiles import PostgreSQLProfile
@@ -17,7 +18,7 @@ OBJECT_TYPES = {
 def parse_object_identifier(value: str) -> tuple[str | None, str]:
     match = _QUALIFIED.fullmatch(value)
     if match is None:
-        raise ValueError('객체명 또는 스키마.객체명을 입력하세요. 대소문자를 구분하는 이름은 큰따옴표로 감싸세요.')
+        raise ValueError(msg('객체명 또는 스키마.객체명을 입력하세요. 대소문자를 구분하는 이름은 큰따옴표로 감싸세요.'))
     def normalize(part: str) -> str:
         return part[1:-1].replace('""', '"') if part.startswith('"') else part.lower()
     first, second = match.groups()
@@ -92,7 +93,7 @@ def fetch_object_info(
     include_value_statistics: bool = False,
 ) -> ObjectInfo:
     if selected.kind not in ("r", "p", "i", "I", "v", "m", "f"):
-        raise ValueError("이 객체 유형의 상세 조회는 지원하지 않습니다.")
+        raise ValueError(msg('이 객체 유형의 상세 조회는 지원하지 않습니다.'))
     sections = []
     with _connect(profile) as connection, connection.cursor() as cursor:
         # 후보 선택 이후 삭제·재생성된 객체를 잘못 조회하지 않는다.
@@ -102,13 +103,13 @@ def fetch_object_info(
             WHERE c.oid = %s AND n.nspname = %s AND c.relname = %s AND c.relkind = %s
         """, (selected.oid, selected.schema, selected.name, selected.kind))
         if cursor.fetchone() is None:
-            raise ValueError("객체가 변경되었거나 삭제되었습니다. 다시 조회하세요.")
+            raise ValueError(msg('객체가 변경되었거나 삭제되었습니다. 다시 조회하세요.'))
         table_oid = selected.oid
         if selected.kind in ("i", "I"):
             cursor.execute("SELECT indrelid FROM pg_catalog.pg_index WHERE indexrelid = %s", (selected.oid,))
             owner = cursor.fetchone()
             if owner is None:
-                raise ValueError("인덱스의 소속 테이블을 찾을 수 없습니다.")
+                raise ValueError(msg('인덱스의 소속 테이블을 찾을 수 없습니다.'))
             table_oid = owner[0]
 
         def section(title: str, sql: str) -> tuple[tuple, ...]:
@@ -141,7 +142,7 @@ def fetch_object_info(
             WHERE c.oid = %s
         """)
         if not table_rows:
-            raise ValueError("테이블 정보를 찾을 수 없습니다.")
+            raise ValueError(msg('테이블 정보를 찾을 수 없습니다.'))
         table_name = DBObject(table_oid, table_rows[0][0], table_rows[0][1], table_rows[0][2]).display_name
         section("Index", """
             SELECT idx.relname AS "Index", am.amname AS "Method", ix.indisprimary AS "Primary",

@@ -5,7 +5,7 @@ from common.ai_dispatch import require_ai_request, request_profile_text
 import json
 
 from common.ai_text import AITextError
-from common.i18n import tr
+from common.i18n import tr, msg
 from common.db_objects import parse_object_identifier
 from .sql_check_locations import resolve_location
 from .sql_check_review import DETAIL_VERDICTS, review_assessment
@@ -40,6 +40,7 @@ def check_sql(profile, sql: str, config: dict, *, object_information: str = "",
     questions = {}
     excluded = {}
     for item in items:
+        item = item.get('ai_item', item)
         if not item.get('auto_check', True):
             excluded[item['id']] = {
                 'type': 'choice', 'choice': 'skipped', 'probabilities': {}, 'confidence': None,
@@ -82,9 +83,10 @@ def check_sql(profile, sql: str, config: dict, *, object_information: str = "",
 def explain_sql_check(profile, sql: str, item: dict, answer: dict, choices: list,
                       *, object_information: str = "", context: str = "", deep: bool = False, cancellation=None, connection_ready=None) -> dict:
     require_ai_request(profile, 'deep' if deep else 'fast')
+    item = item.get('ai_item', item)
     selected = next((dict(choice) for choice in choices if choice['id'] == answer['choice']), None)
     if selected is None:
-        raise AITextError('상세설명에 사용할 판정 결과가 올바르지 않습니다.')
+        raise AITextError(msg('상세설명에 사용할 판정 결과가 올바르지 않습니다.'))
     option = next((option for option in item['options'] if option['key'] == selected['label']), None)
     if option is None:
         raise AITextError('No per-item criteria match this verdict.')
@@ -151,4 +153,4 @@ def explain_sql_check(profile, sql: str, item: dict, answer: dict, choices: list
             result['locations'] = []
         return result
     except (ValueError, TypeError):
-        raise AITextError("상세설명 응답을 읽을 수 없습니다. 다시 요청하세요.") from None
+        raise AITextError(msg('상세설명 응답을 읽을 수 없습니다. 다시 요청하세요.')) from None

@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from common.i18n import msg
 from typing import Any, NamedTuple, Protocol
 
 from pglast import ast, enums, parse_sql
@@ -211,13 +212,13 @@ class SqlAnalyzer:
     # ── 진입 ────────────────────────────────────────────
     def analyze(self) -> QueryAnalysis:
         if len(self.text.encode("utf-8")) > MAX_SQL_BYTES:
-            return QueryAnalysis("failed", error_code="too_large", message="SQL이 구문 분석 한도(32MB)를 넘습니다.")
+            return QueryAnalysis("failed", error_code="too_large", message=msg('SQL이 구문 분석 한도(32MB)를 넘습니다.'))
         try:
             statements = parse_sql(self.text)
         except ParseError as error:
             return QueryAnalysis("failed", error_code="syntax_error", message=str(error)[:500])
         except RecursionError:
-            return QueryAnalysis("failed", error_code="nesting_limit", message="구문 중첩이 너무 깊습니다.")
+            return QueryAnalysis("failed", error_code="nesting_limit", message=msg('구문 중첩이 너무 깊습니다.'))
         supported = []
         for raw in statements:
             stmt = raw.stmt
@@ -236,10 +237,10 @@ class SqlAnalyzer:
                 self._statement(stmt, None)
         except _Abort:
             return QueryAnalysis("failed", statement_type=self.result.statement_type, error_code="complexity_limit",
-                                 message=f"방문 노드가 한도({MAX_VISITS:,})를 넘었습니다.")
+                                 message=msg('방문 노드가 한도({p0:,})를 넘었습니다.', p0=MAX_VISITS))
         except RecursionError:
             return QueryAnalysis("failed", statement_type=self.result.statement_type, error_code="nesting_limit",
-                                 message="구문 중첩이 너무 깊습니다.")
+                                 message=msg('구문 중첩이 너무 깊습니다.'))
         self.result.conditions = self._conditions.items
         self.result.conditions_untraced = self._conditions.untraced
         return self.result

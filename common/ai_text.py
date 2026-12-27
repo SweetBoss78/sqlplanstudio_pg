@@ -3,7 +3,7 @@
 import json
 from http.client import HTTPSConnection, HTTPException
 from urllib.parse import quote
-from .i18n import tr
+from .i18n import tr, msg
 
 
 class AITextError(ValueError):
@@ -31,7 +31,7 @@ def parse_text_items(text: str) -> tuple[str, ...]:
     try:
         data = json.loads(text)
     except ValueError:
-        raise AITextError("AI 문장 결과의 형식이 올바르지 않아 적용하지 않았습니다.") from None
+        raise AITextError(msg('AI 문장 결과의 형식이 올바르지 않아 적용하지 않았습니다.')) from None
     items = data.get("items") if isinstance(data, dict) else None
     return validate_text_items(items)
 
@@ -39,13 +39,13 @@ def parse_text_items(text: str) -> tuple[str, ...]:
 def validate_text_items(items: object) -> tuple[str, ...]:
     """파싱된 문장 배열을 공통 문단 형식으로 검증한다."""
     if not isinstance(items, list):
-        raise AITextError("AI 응답에 문장 항목이 없습니다.")
+        raise AITextError(msg('AI 응답에 문장 항목이 없습니다.'))
     for item in items:
         if not isinstance(item, str) or any(
             character in "\n\r\u2028\u2029" or (ord(character) < 32 and character != "\t")
             for character in item
         ):
-            raise AITextError("AI 문장 결과의 항목 형식이 올바르지 않습니다.")
+            raise AITextError(msg('AI 문장 결과의 항목 형식이 올바르지 않습니다.'))
     return tuple(item.strip() for item in items)
 
 
@@ -53,7 +53,7 @@ def request_ai_text(*, provider: str, **request) -> str:
     """기능별로 선택된 Provider에 요청한다. 미지원 Provider는 전송 전에 거절한다."""
     if provider in ('GPT', 'DEEPSEEK', 'CLAUDE', 'GEMINI'):
         return _request_structured_text(provider=provider, **request)
-    raise AITextError("선택한 AI Provider는 아직 지원하지 않습니다. GPT, DeepSeek, Claude 또는 Gemini를 선택하세요.")
+    raise AITextError(msg('선택한 AI Provider는 아직 지원하지 않습니다. GPT, DeepSeek, Claude 또는 Gemini를 선택하세요.'))
 
 
 def request_gpt_text(**request) -> str:
@@ -108,13 +108,13 @@ def _request_structured_text(
         headers = {'x-goog-api-key': api_key, 'Content-Type': 'application/json'}
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     if len(body) > _MAX_BYTES:
-        raise AITextError("AI에 전달할 SQL·실행계획·원인·참고정보 내용이 너무 큽니다.")
+        raise AITextError(msg('AI에 전달할 SQL·실행계획·원인·참고정보 내용이 너무 큽니다.'))
     connection = HTTPSConnection(host, timeout=timeout)
     try:
         if connection_ready is not None:
             connection_ready(connection)
         if cancellation is not None and cancellation.is_set():
-            raise AITextError("AI 요청을 취소했습니다.")
+            raise AITextError(msg('AI 요청을 취소했습니다.'))
         if cancellation is not None:
             # Keep a socket reference for cancellation even when getresponse()
             # transfers a Connection: close socket to the response object.
@@ -123,36 +123,36 @@ def _request_structured_text(
             if connection_ready is not None:
                 connection_ready(connection)
             if cancellation.is_set():
-                raise AITextError("AI 요청을 취소했습니다.")
+                raise AITextError(msg('AI 요청을 취소했습니다.'))
         # 고정 HTTPS 주소로 전송하며 리다이렉트와 자동 재시도는 수행하지 않는다.
         connection.request("POST", path, body=body, headers=headers)
         response = connection.getresponse()
         if response.status != 200:
             if response.status in (401, 403):
-                message = "AI 인증 또는 접근 권한을 확인하세요."
+                message = msg('AI 인증 또는 접근 권한을 확인하세요.')
             elif response.status == 402:
                 message = tr('ai.error.insufficient_balance',
                              fallback='{provider} API balance is insufficient (HTTP 402). Check your API account balance and top up.',
                              provider='DeepSeek' if provider == 'DEEPSEEK' else provider)
             elif response.status == 429:
-                message = "AI 사용 한도 또는 요청 제한에 도달했습니다."
+                message = msg('AI 사용 한도 또는 요청 제한에 도달했습니다.')
             else:
-                message = f"AI 요청에 실패했습니다 (HTTP {response.status}). 모델·API 설정을 확인하세요."
+                message = msg('AI 요청에 실패했습니다 (HTTP {p0}). 모델·API 설정을 확인하세요.', p0=response.status)
             raise AITextError(message)
         raw = response.read(_MAX_BYTES + 1)
         if len(raw) > _MAX_BYTES:
-            raise AITextError("AI 응답이 너무 커서 적용하지 않았습니다.")
+            raise AITextError(msg('AI 응답이 너무 커서 적용하지 않았습니다.'))
         data = json.loads(raw)
     except TimeoutError:
-        raise AITextError("AI 요청 시간이 초과되었습니다. 잠시 후 다시 시도하세요.") from None
+        raise AITextError(msg('AI 요청 시간이 초과되었습니다. 잠시 후 다시 시도하세요.')) from None
     except (OSError, HTTPException):
         if cancellation is not None and cancellation.is_set():
-            raise AITextError("AI 요청을 취소했습니다.") from None
-        raise AITextError("AI 서버에 연결하지 못했습니다. 네트워크 상태를 확인하세요.") from None
+            raise AITextError(msg('AI 요청을 취소했습니다.')) from None
+        raise AITextError(msg('AI 서버에 연결하지 못했습니다. 네트워크 상태를 확인하세요.')) from None
     except (ValueError, UnicodeError) as error:
         if isinstance(error, AITextError):
             raise
-        raise AITextError("AI 응답 형식을 읽을 수 없습니다.") from None
+        raise AITextError(msg('AI 응답 형식을 읽을 수 없습니다.')) from None
     finally:
         if connection_ready is not None:
             connection_ready(None)
@@ -164,23 +164,23 @@ def _request_structured_text(
         from .ai_gemini import parse_response
         return parse_response(data)
     if not isinstance(data, dict) or data.get("status") != "completed":
-        raise AITextError("AI 응답이 완료되지 않아 기존 내용을 유지했습니다.")
+        raise AITextError(msg('AI 응답이 완료되지 않아 기존 내용을 유지했습니다.'))
     output = data.get("output")
     if not isinstance(output, list):
-        raise AITextError("AI 응답에 결과 메시지가 없습니다.")
+        raise AITextError(msg('AI 응답에 결과 메시지가 없습니다.'))
     texts = []
     for item in output:
         if not isinstance(item, dict) or item.get("type") != "message":
             continue
         if item.get("status") != "completed" or not isinstance(item.get("content"), list):
-            raise AITextError("AI 결과 메시지가 완료되지 않았습니다.")
+            raise AITextError(msg('AI 결과 메시지가 완료되지 않았습니다.'))
         for part in item["content"]:
             if not isinstance(part, dict):
-                raise AITextError("AI 결과 메시지 형식이 올바르지 않습니다.")
+                raise AITextError(msg('AI 결과 메시지 형식이 올바르지 않습니다.'))
             if part.get("type") == "refusal":
-                raise AITextError("AI가 문장 다듬기 요청을 처리하지 못했습니다.")
+                raise AITextError(msg('AI가 문장 다듬기 요청을 처리하지 못했습니다.'))
             if part.get("type") == "output_text" and isinstance(part.get("text"), str):
                 texts.append(part["text"])
     if not texts:
-        raise AITextError("AI 응답에 다듬어진 문장이 없습니다.")
+        raise AITextError(msg('AI 응답에 다듬어진 문장이 없습니다.'))
     return "".join(texts)

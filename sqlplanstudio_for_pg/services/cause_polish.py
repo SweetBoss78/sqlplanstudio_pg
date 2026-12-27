@@ -1,6 +1,7 @@
 """Before 원인과 After 개선 방법의 표현을 공통 검증으로 다듬는다."""
 
 from collections import Counter
+from common.i18n import msg
 from dataclasses import dataclass
 import json
 import re
@@ -57,7 +58,7 @@ Plan Line·Operation 등 다른 줄번호 접두부도 원문 그대로 유지�
 
 _NUMBERS = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?")
 _LINE_OPERATION = re.compile(
-    r"^(?:(?:Plan\s+)?Line\s+\d+\s+\(.+\)(?=에서|\s|$)|"
+    r"^(?:(?:Plan\s+)?Line\s+\d+\s+\(.+\)(?=에서|の|：|:|\s|$)|"
     r"SQL\s+Line\s+\d+\s*:\s*(?:--\s*>\s*)?)"
 )
 
@@ -88,16 +89,16 @@ def polish_causes(
     )
     items = parse_text_items(text)
     if len(items) != len(source.items):
-        raise AITextError("AI가 항목 수를 변경하여 기존 내용을 유지했습니다.")
+        raise AITextError(msg('AI가 항목 수를 변경하여 기존 내용을 유지했습니다.'))
     polished = []
     for original, item in zip(source.items, items):
         if bool(original.strip()) != bool(item):
-            raise AITextError("AI가 항목을 추가하거나 삭제하여 기존 내용을 유지했습니다.")
+            raise AITextError(msg('AI가 항목을 추가하거나 삭제하여 기존 내용을 유지했습니다.'))
         prefix = _LINE_OPERATION.match(original.strip())
         if (
             Counter(_NUMBERS.findall(original)) != Counter(_NUMBERS.findall(item))
             or (prefix is not None and not item.startswith(prefix.group()))
         ):
-            raise AITextError("AI가 Line·Operation 또는 수치를 변경하여 기존 내용을 유지했습니다.")
+            raise AITextError(msg('AI가 Line·Operation 또는 수치를 변경하여 기존 내용을 유지했습니다.'))
         polished.append(item)
     return tuple(polished)

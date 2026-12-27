@@ -63,7 +63,7 @@ def write_report_notes(profile, source: ReportWriteSource, *, deep=False, cancel
         'existing_causes_reference': source.existing_causes,
         'existing_sql_methods_reference': source.existing_sql_methods,
     }
-    response = request_profile_text(profile, mode='deep' if deep else 'fast',
+    response = request_profile_text(profile, mode='deep' if deep else 'fast', localize=False,
         instructions=_INSTRUCTIONS, input_text=json.dumps(payload, ensure_ascii=False),
         schema_name='report_sql_comparison_notes', output_schema=_SCHEMA,
         max_output_tokens=4096, timeout=180 if deep else 90,

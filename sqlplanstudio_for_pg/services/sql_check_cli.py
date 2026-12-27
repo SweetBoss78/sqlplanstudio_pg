@@ -89,7 +89,7 @@ def request_cli_checks(profile, *, state, questions, progress=None,
               'instructions': {key: value for key, value in q['instructions'].items() if key != 'general'},
               'criteria': q['criteria']} for identifier, q in questions.items()]
     if progress:progress('cli_call')
-    text = request_profile_text(profile, mode='fast',
+    text = request_profile_text(profile, mode='fast', localize=False,
         instructions=_INSTRUCTIONS + '\nGENERAL CHECK CRITERIA:\n' + CHOICE_PROMPT,
         input_text=json.dumps({'state': state, 'rules': rules}, ensure_ascii=False, allow_nan=False),
         schema_name='sql_checker_initial_verdicts', output_schema=schema,

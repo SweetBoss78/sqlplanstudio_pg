@@ -1,6 +1,7 @@
 """고정폭 글꼴에서 한글 표시 너비를 반영하는 텍스트 표 포맷."""
 
 from collections.abc import Iterable, Sequence
+from .i18n import msg
 import unicodedata
 
 
@@ -25,7 +26,7 @@ def format_text_table(headers: Sequence[str], rows: Iterable[Sequence[object]]) 
     prepared = [[_cell_lines(value) for value in headers]]
     for row in rows:
         if len(row) != len(headers):
-            raise ValueError("텍스트 표의 헤더와 행 컬럼 수가 일치해야 합니다.")
+            raise ValueError(msg('텍스트 표의 헤더와 행 컬럼 수가 일치해야 합니다.'))
         prepared.append([_cell_lines(value) for value in row])
     widths = [
         max(display_width(line) for row in prepared for line in row[column])

@@ -1,6 +1,7 @@
 """DB에 접속하지 않고 PostgreSQL 접속 프로필을 JSON으로 관리한다."""
 
 from dataclasses import asdict, dataclass, field
+from .i18n import msg
 from pathlib import Path
 import re
 
@@ -31,11 +32,11 @@ class PostgreSQLProfile:
         for name in ("id", "name", "host", "database", "user"):
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip() or any(ord(c) < 32 for c in value):
-                raise ProfileStoreError("이름, 호스트, 데이터베이스, 사용자 정보를 올바르게 입력하세요.")
+                raise ProfileStoreError(msg('이름, 호스트, 데이터베이스, 사용자 정보를 올바르게 입력하세요.'))
         if type(self.port) is not int or not 1 <= self.port <= 65535:
-            raise ProfileStoreError("포트는 1~65535 범위여야 합니다.")
+            raise ProfileStoreError(msg('포트는 1~65535 범위여야 합니다.'))
         if not isinstance(self.password, str) or self.sslmode not in SSL_MODES:
-            raise ProfileStoreError("비밀번호 또는 SSL 설정 형식이 올바르지 않습니다.")
+            raise ProfileStoreError(msg('비밀번호 또는 SSL 설정 형식이 올바르지 않습니다.'))
         if not isinstance(self.color, str) or not re.fullmatch(r'#[0-9A-Fa-f]{6}', self.color):
             raise ProfileStoreError('Invalid DB profile color.')
 
@@ -59,11 +60,11 @@ class ProfileCatalog:
         for profile in self.profiles:
             profile.validate()
             if profile.id in ids or profile.name.casefold() in names:
-                raise ProfileStoreError("접속 이름 또는 ID가 중복되었습니다.")
+                raise ProfileStoreError(msg('접속 이름 또는 ID가 중복되었습니다.'))
             ids.add(profile.id)
             names.add(profile.name.casefold())
         if self.selected_id is not None and self.selected_id not in ids:
-            raise ProfileStoreError("선택한 접속 프로필이 목록에 없습니다.")
+            raise ProfileStoreError(msg('선택한 접속 프로필이 목록에 없습니다.'))
 
 
 class ProfileStore(SecureProfileStore):

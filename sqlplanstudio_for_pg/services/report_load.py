@@ -1,6 +1,7 @@
 """Read SQLPlanStudio Markdown/HTML reports without executing HTML or SQL."""
 
 import base64
+from common.i18n import msg
 import binascii
 from dataclasses import dataclass
 from html.parser import HTMLParser
@@ -211,7 +212,7 @@ def parse_report_markdown(markdown: str) -> LoadedReport:
                 if pair is not None:
                     label, value = pair
                     if label in basic:
-                        raise ReportLoadError(f"기본정보 항목이 중복되었습니다: {label}")
+                        raise ReportLoadError(msg('기본정보 항목이 중복되었습니다: {p0}', p0=label))
                     basic[label] = "" if value == "—" else value
             elif current in entries and text:
                 entries[current].append((text, max(1, depth)))
@@ -219,13 +220,13 @@ def parse_report_markdown(markdown: str) -> LoadedReport:
             "before_sql", "before_plan", "after_sql", "after_plan", "reference_info"
         ):
             if current in code:
-                raise ReportLoadError("한 영역에 여러 코드 블록이 있어 보고서를 복원할 수 없습니다.")
+                raise ReportLoadError(msg('한 영역에 여러 코드 블록이 있어 보고서를 복원할 수 없습니다.'))
             code[current] = token.content.removesuffix("\n")
     required = {"basic", "causes", "improvements", "before_sql", "before_plan", "after_sql", "after_plan", "reference_info"}
     if not report_title or not required.issubset(seen) or not basic:
-        raise ReportLoadError("SQLPlanStudio 튜닝결과서 형식이 아닙니다. 기본정보·분석 내용·개선전후 SQL과 실행계획·참고정보를 확인하세요.")
+        raise ReportLoadError(msg('SQLPlanStudio 튜닝결과서 형식이 아닙니다. 기본정보·분석 내용·개선전후 SQL과 실행계획·참고정보를 확인하세요.'))
     if not (required - {"basic", "causes", "improvements"}).issubset(code):
-        raise ReportLoadError("보고서의 SQL·실행계획 또는 참고정보 코드 블록이 누락되었습니다.")
+        raise ReportLoadError(msg('보고서의 SQL·실행계획 또는 참고정보 코드 블록이 누락되었습니다.'))
     return LoadedReport(
         basic, tuple(entries["rationale"]), tuple(entries["causes"]),
         _improvement_entries(entries["improvements"]), **code,
@@ -236,7 +237,7 @@ def load_report(path: Path) -> LoadedReport:
     try:
         text = path.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeError) as error:
-        raise ReportLoadError("보고서 파일을 UTF-8로 읽을 수 없습니다.") from error
+        raise ReportLoadError(msg('보고서 파일을 UTF-8로 읽을 수 없습니다.')) from error
     if path.suffix.lower() in (".html", ".htm"):
         parser = _ReportHTML()
         parser.feed(text)
@@ -245,9 +246,9 @@ def load_report(path: Path) -> LoadedReport:
             try:
                 text = base64.b64decode(parser.markdown_source, validate=True).decode("utf-8")
             except (ValueError, binascii.Error, UnicodeError) as error:
-                raise ReportLoadError("HTML에 포함된 보고서 원문이 손상되었습니다.") from error
+                raise ReportLoadError(msg('HTML에 포함된 보고서 원문이 손상되었습니다.')) from error
         else:
             text = "\n\n".join(parser.parts)
     elif path.suffix.lower() != ".md":
-        raise ReportLoadError("MD 또는 HTML 보고서 파일을 선택하세요.")
+        raise ReportLoadError(msg('MD 또는 HTML 보고서 파일을 선택하세요.'))
     return parse_report_markdown(text)

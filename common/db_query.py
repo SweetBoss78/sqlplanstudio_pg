@@ -1,6 +1,7 @@
 """Read-only SQL execution, stopping streaming at the requested row limit."""
 
 from dataclasses import dataclass
+from .i18n import msg
 import re
 
 from .db_explain import open_readonly_connection, publish_session
@@ -39,7 +40,7 @@ def _statement_start(sql: str) -> int:
                 else:
                     pos += 1
             if depth:
-                raise ValueError('SQL 주석이 닫히지 않았습니다.')
+                raise ValueError(msg('SQL 주석이 닫히지 않았습니다.'))
         else:
             break
     return pos
@@ -77,7 +78,7 @@ def build_query_sql(sql: str) -> str:
         position += _statement_start(body[position:])
     token = re.match(r'[A-Za-z]+', body[position:])
     if token is None or token.group().upper() not in {'SELECT', 'WITH', 'VALUES', 'TABLE'}:
-        raise ValueError('Execute는 SELECT·WITH·VALUES·TABLE 조회문만 실행할 수 있습니다.')
+        raise ValueError(msg('Execute는 SELECT·WITH·VALUES·TABLE 조회문만 실행할 수 있습니다.'))
     return body
 
 

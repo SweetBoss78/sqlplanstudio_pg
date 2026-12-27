@@ -7,7 +7,7 @@ import re
 from uuid import uuid4
 
 from .credentials import CredentialError, CredentialStore
-from .i18n import tr
+from .i18n import tr, msg
 from .json_profiles import JsonProfileStore
 
 
@@ -88,7 +88,7 @@ class SecureProfileStore(JsonProfileStore):
     def save(self, catalog):
         document = self._encode(catalog)
         if not self._loaded or self._read() != self._revision:
-            raise self._error_type(f'{self._label} 목록이 외부에서 변경되었습니다. 다시 열어 주세요.')
+            raise self._error_type(msg('{p0} 목록이 외부에서 변경되었습니다. 다시 열어 주세요.', p0=msg(self._label)))
         staged, references, protected = [], {}, []
         try:
             for saved in document[self._collection_key]:
@@ -96,7 +96,7 @@ class SecureProfileStore(JsonProfileStore):
                 for field in self.secret_fields:
                     secret = row.pop(field, '')
                     if not isinstance(secret, str):
-                        raise CredentialError('인증정보 형식이 올바르지 않습니다.')
+                        raise CredentialError(msg('인증정보 형식이 올바르지 않습니다.'))
                     if not secret:
                         continue
                     previous = self._references.get(row['id'], {}).get(field)
@@ -107,7 +107,7 @@ class SecureProfileStore(JsonProfileStore):
                     staged.append(reference)
                     self.credentials.set(reference, secret)
                     if self.credentials.get(reference) != secret:
-                        raise CredentialError('인증정보 저장 확인에 실패했습니다. 기존 설정을 유지합니다.')
+                        raise CredentialError(msg('인증정보 저장 확인에 실패했습니다. 기존 설정을 유지합니다.'))
                     refs[field] = reference
                 row['credential_refs'] = refs
                 references[row['id']] = refs
@@ -127,7 +127,7 @@ class SecureProfileStore(JsonProfileStore):
                     self.credentials.delete(reference)
                 except CredentialError:
                     pass
-            raise self._error_type('인증정보 또는 설정을 저장하지 못했습니다. 기존 설정을 유지합니다.') from None
+            raise self._error_type(msg('인증정보 또는 설정을 저장하지 못했습니다. 기존 설정을 유지합니다.')) from None
         self._references, self._pending_cleanup = references, pending
         self._cleanup_pending()
 

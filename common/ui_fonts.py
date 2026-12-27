@@ -1,6 +1,7 @@
 """시스템 글꼴 및 배포 글꼴을 Qt 애플리케이션에 적용한다."""
 
 from collections.abc import Sequence
+from .i18n import msg
 from copy import deepcopy
 from pathlib import Path
 
@@ -234,15 +235,15 @@ def apply_system_coding_font(app: QApplication, *, point_size: int = 10) -> None
 def apply_bundled_font(app: QApplication, paths: Sequence[Path], *, point_size: int = 10) -> str:
     """일반체를 먼저 등록하고 전체 앱의 기본 글꼴로 적용한다. OS에 설치하지 않는다."""
     if not paths:
-        raise ValueError("등록할 글꼴 파일이 필요합니다.")
+        raise ValueError(msg('등록할 글꼴 파일이 필요합니다.'))
     family = None
     for path in paths:
         font_id = QFontDatabase.addApplicationFontFromData(QByteArray(path.read_bytes()))
         if font_id < 0:
-            raise RuntimeError(f"내장 글꼴을 등록할 수 없습니다: {path.name}")
+            raise RuntimeError(msg('내장 글꼴을 등록할 수 없습니다: {p0}', p0=path.name))
         families = QFontDatabase.applicationFontFamilies(font_id)
         if not families:
-            raise RuntimeError(f"내장 글꼴의 글꼴 이름을 확인할 수 없습니다: {path.name}")
+            raise RuntimeError(msg('내장 글꼴의 글꼴 이름을 확인할 수 없습니다: {p0}', p0=path.name))
         if family is None:
             family = families[0]
     font = QFont(family, point_size)

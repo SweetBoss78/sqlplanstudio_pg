@@ -1,6 +1,7 @@
 """PostgreSQL 실행계획 SQL 구성과 일회성 비동기 조회."""
 
 import re
+from .i18n import msg
 
 from common.db_profiles import PostgreSQLProfile
 
@@ -45,7 +46,7 @@ def build_explain_sql(sql: str, *, analyze: bool, generic_plan: bool = False,
 
     _explained, body = split_explain_sql(sql)
     if not body:
-        raise ValueError("실행할 SQL을 입력하세요. EXPLAIN 다음 줄부터 SQL을 작성하세요.")
+        raise ValueError(msg('실행할 SQL을 입력하세요. EXPLAIN 다음 줄부터 SQL을 작성하세요.'))
     if analyze and generic_plan:
         raise ValueError('GENERIC_PLAN cannot be combined with ANALYZE.')
     prefix = ('EXPLAIN (GENERIC_PLAN)' if generic_plan else

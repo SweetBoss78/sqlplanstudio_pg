@@ -1,6 +1,7 @@
 """프로필 목록의 JSON 읽기, 외부 변경 확인 및 원자적 저장."""
 
 import json
+from .i18n import msg
 import os
 from pathlib import Path
 import tempfile
@@ -33,7 +34,7 @@ class JsonProfileStore(Generic[CatalogT]):
         except FileNotFoundError:
             return None
         except OSError:
-            raise self._error_type(f"{self._label} 목록 파일을 읽을 수 없습니다.") from None
+            raise self._error_type(msg('{p0} 목록 파일을 읽을 수 없습니다.', p0=msg(self._label))) from None
 
     def load(self) -> CatalogT:
         raw = self._read()
@@ -50,7 +51,7 @@ class JsonProfileStore(Generic[CatalogT]):
         except CredentialError as error:
             raise self._error_type(str(error)) from None
         except (ValueError, TypeError, UnicodeError, RecursionError):
-            raise self._error_type(f"{self._label} 목록의 형식이 잘못되었습니다. 원본 JSON 파일을 확인하세요.") from None
+            raise self._error_type(msg('{p0} 목록의 형식이 잘못되었습니다. 원본 JSON 파일을 확인하세요.', p0=msg(self._label))) from None
         self._revision, self._loaded = raw, True
         return catalog
 
@@ -61,7 +62,7 @@ class JsonProfileStore(Generic[CatalogT]):
     def _save_payload(self, payload: dict) -> None:
         """Persist an already encoded document with the normal revision checks."""
         if not self._loaded or self._read() != self._revision:
-            raise self._error_type(f"{self._label} 목록이 외부에서 변경되었습니다. 창을 닫고 다시 열어 주세요.")
+            raise self._error_type(msg('{p0} 목록이 외부에서 변경되었습니다. 창을 닫고 다시 열어 주세요.', p0=msg(self._label)))
         data = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
         temporary = None
         try:
@@ -73,7 +74,7 @@ class JsonProfileStore(Generic[CatalogT]):
                 os.fsync(stream.fileno())
             os.replace(temporary, self.path)
         except OSError:
-            raise self._error_type(f"{self._label} 목록을 저장할 수 없습니다. 파일 쓰기 권한을 확인하세요.") from None
+            raise self._error_type(msg('{p0} 목록을 저장할 수 없습니다. 파일 쓰기 권한을 확인하세요.', p0=msg(self._label))) from None
         finally:
             if temporary is not None:
                 try:

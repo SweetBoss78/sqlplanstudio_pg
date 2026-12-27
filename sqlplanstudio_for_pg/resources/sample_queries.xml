@@ -37,19 +37,19 @@ WHERE   t1.shop_nm LIKE 'New York%'
   <sample id="4" name="샘플4" label_key="sample.4">
     <sql><![CDATA[EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
 /*
- * 업무: 월별 매장 우수회원 종합활동 조회
+ * Purpose: monthly activity summary of top members by shop
  * DBMS: PostgreSQL
- * 테이블: tr_ord_big, tr_ord_det_big, tr_event_entry_big,
+ * Tables: tr_ord_big, tr_ord_det_big, tr_event_entry_big,
  *         ms_mbr_big, ms_shop_big, cm_base_cd
  *
- * SQL 구조:
- *   - 주문 + 이벤트성공 + 기타 이벤트응모 UNION ALL
- *   - 월/매장/회원 집계, 윈도 집계, ROW_NUMBER
- *   - 코드명, 직전월 실적, 최근 주문, 주문상세, 전체 구매액 등의 스칼라 서브쿼리
+ * SQL structure:
+ *   - UNION ALL of orders + successful event entries + other event entries
+ *   - Month/shop/member aggregation, window aggregation, ROW_NUMBER
+ *   - Scalar subqueries for code names, previous month results, latest order, order details, total purchases, etc.
  *   - EXISTS, NOT EXISTS, LATERAL, LEFT JOIN, ORDER BY, LIMIT
  *
- * 실행: 별도 임시 테이블이나 사용자 정의 함수 없이 단일 SELECT문
- * 주의: 실행 가능 여부는 위 테이블/컬럼이 실제로 존재한다는 전제임.
+ * Execution: a single SELECT without temporary tables or user-defined functions
+ * Note: it runs only if the tables and columns above exist.
  */
 WITH
 params AS (
@@ -57,7 +57,7 @@ params AS (
             TIMESTAMP '2023-06-01 00:00:00' AS to_dtm
 ),
 activity_union AS (
-    /* 1. 주문: 주문건수·주문금액·픽업완료 매출·카드 매출 */
+    /* 1. Orders: order count, order amount, picked-up sales, card sales */
     SELECT  o.shop_id,
             o.mbr_id,
             DATE_TRUNC('month', o.ord_dtm)::date AS act_month,
@@ -77,7 +77,7 @@ activity_union AS (
 
     UNION ALL
 
-    /* 2. 이벤트: 당첨/성공 응모 */
+    /* 2. Events: winning/successful entries */
     SELECT  e.shop_id,
             e.mbr_id,
             DATE_TRUNC('month', e.entry_dtm)::date,
@@ -94,7 +94,7 @@ activity_union AS (
 
     UNION ALL
 
-    /* 3. 이벤트: 성공 외 상태(실패·대기·미정 포함) */
+    /* 3. Events: statuses other than success (failed, waiting, undecided) */
     SELECT  e.shop_id,
             e.mbr_id,
             DATE_TRUNC('month', e.entry_dtm)::date,
@@ -162,7 +162,7 @@ member_shop_detail AS (
     AND     (m.mbr_st IS DISTINCT FROM 'INAC' OR r.pickup_amt > 0)
 ),
 page_rows AS (
-    /* 스칼라 서브쿼리의 반복 실행량을 적절히 제한하는 조회 페이지 */
+    /* Result page that limits how often the scalar subqueries run */
     SELECT  d.*
     FROM    member_shop_detail d
     ORDER BY d.act_month DESC,
@@ -179,19 +179,19 @@ SELECT
         r.nick_nm,
         r.mbr_gd,
 
-        /* Scalar SubQuery #1: 회원 등급 코드명 */
+        /* Scalar SubQuery #1: member grade name */
         (SELECT MIN(c.base_cd_nm)
          FROM   cm_base_cd c
          WHERE  c.base_cd_dv = 'mbr_gd'
          AND    c.base_cd = r.mbr_gd) AS member_grade_nm,
 
-        /* Scalar SubQuery #2: 회원 상태 코드명 */
+        /* Scalar SubQuery #2: member status name */
         (SELECT MIN(c.base_cd_nm)
          FROM   cm_base_cd c
          WHERE  c.base_cd_dv = 'mbr_st'
          AND    c.base_cd = r.mbr_st) AS member_status_nm,
 
-        /* Scalar SubQuery #3: 매장 운영 유형 코드명 */
+        /* Scalar SubQuery #3: shop operation type name */
         (SELECT MIN(c.base_cd_nm)
          FROM   cm_base_cd c
          WHERE  c.base_cd_dv = 'shop_oper_tp'
@@ -216,7 +216,7 @@ SELECT
             r.pickup_amt * 100.0 / NULLIF(r.shop_pickup_amt, 0), 2
         ) AS shop_sales_share_pct,
 
-        /* Scalar SubQuery #4: 해당 매장/회원 직전 월 픽업완료 매출 */
+        /* Scalar SubQuery #4: previous month picked-up sales for this shop and member */
         (SELECT COALESCE(SUM(x.ord_amt), 0)
          FROM   tr_ord_big x
          WHERE  x.shop_id = r.shop_id
@@ -226,7 +226,7 @@ SELECT
          AND    x.ord_dtm <  r.act_month
         ) AS prev_month_pickup_amt,
 
-        /* Scalar SubQuery #5: 같은 매장 내 최근 주문번호 */
+        /* Scalar SubQuery #5: latest order number in the same shop */
         (SELECT x.ord_no
          FROM   tr_ord_big x
          WHERE  x.shop_id = r.shop_id
@@ -235,14 +235,14 @@ SELECT
          LIMIT 1
         ) AS latest_order_no,
 
-        /* Scalar SubQuery #6: 해당 회원의 전체 매장 누적 주문금액 */
+        /* Scalar SubQuery #6: total order amount of this member across all shops */
         (SELECT COALESCE(SUM(x.ord_amt), 0)
          FROM   tr_ord_big x
          WHERE  x.mbr_id = r.mbr_id
          AND    x.ord_dtm < (r.act_month + INTERVAL '1 month')
         ) AS lifetime_order_amt,
 
-        /* Scalar SubQuery #7: 해당 월 픽업 주문의 상품 판매수량 */
+        /* Scalar SubQuery #7: item quantity sold in picked-up orders of the month */
         (SELECT COALESCE(SUM(d.ord_qty), 0)
          FROM   tr_ord_big x
                 INNER JOIN tr_ord_det_big d ON d.ord_no = x.ord_no
@@ -253,7 +253,7 @@ SELECT
          AND    x.ord_dtm <  r.act_month + INTERVAL '1 month'
         ) AS pickup_item_qty,
 
-        /* Scalar SubQuery #8: 해당 월 픽업 주문 상품 판매금액 */
+        /* Scalar SubQuery #8: item sales amount in picked-up orders of the month */
         (SELECT COALESCE(SUM(d.ord_qty * d.sale_prc), 0)
          FROM   tr_ord_big x
                 INNER JOIN tr_ord_det_big d ON d.ord_no = x.ord_no
@@ -264,21 +264,21 @@ SELECT
          AND    x.ord_dtm <  r.act_month + INTERVAL '1 month'
         ) AS pickup_item_amt,
 
-        /* Scalar SubQuery #9: 해당 월 매장 전체회원의 평균 픽업매출 */
+        /* Scalar SubQuery #9: average picked-up sales of all members of the shop in the month */
         (SELECT ROUND(AVG(q.pickup_amt), 2)
          FROM   monthly_activity q
          WHERE  q.act_month = r.act_month
          AND    q.shop_id = r.shop_id
         ) AS shop_member_avg_pickup_amt,
 
-        /* Scalar SubQuery #10: 주문이 있었던 서로 다른 매장 수 */
+        /* Scalar SubQuery #10: number of distinct shops with orders */
         (SELECT COUNT(DISTINCT x.shop_id)
          FROM   tr_ord_big x
          WHERE  x.mbr_id = r.mbr_id
          AND    x.ord_dtm < r.act_month + INTERVAL '1 month'
         ) AS visited_shop_cnt,
 
-        /* 상관 EXISTS, NOT EXISTS */
+        /* Correlated EXISTS, NOT EXISTS */
         CASE WHEN EXISTS (
             SELECT 1
             FROM   tr_ord_big x
@@ -297,7 +297,7 @@ SELECT
             AND    x.ord_dtm <  r.act_month
         ) THEN 'Y' ELSE 'N' END AS recent_new_buyer_yn,
 
-        /* 상관 LATERAL: 현재 행 기준으로 가장 최근 이벤트 응모 조회 */
+        /* Correlated LATERAL: latest event entry for the current row */
         le.latest_event_id,
         le.latest_event_dtm,
         le.latest_event_result,
@@ -399,7 +399,7 @@ LIMIT 100 OFFSET 30000
         ,o.pay_tp
         ,o.ord_amt
 
-        /* 주문 상태명 */
+        /* Order status name */
         ,(
             SELECT MAX(c.base_cd_nm)
             FROM   startdbpg.cm_base_cd c
@@ -407,7 +407,7 @@ LIMIT 100 OFFSET 30000
             AND    c.base_cd = o.ord_st
          ) AS ord_st_nm
 
-        /* 결제 유형명 */
+        /* Payment type name */
         ,(
             SELECT MAX(c.base_cd_nm)
             FROM   startdbpg.cm_base_cd c
@@ -415,14 +415,14 @@ LIMIT 100 OFFSET 30000
             AND    c.base_cd = o.pay_tp
          ) AS pay_tp_nm
 
-        /* 해당 회원의 최근 주문일 */
+        /* Latest order date of this member */
         ,(
             SELECT MAX(x.ord_dtm)
             FROM   startdbpg.tr_ord_big x
             WHERE  x.mbr_id = o.mbr_id
          ) AS last_ord_dtm
 
-        /* 해당 회원의 1월 누적 주문금액 */
+        /* Total January order amount of this member */
         ,(
             SELECT SUM(x.ord_amt)
             FROM   startdbpg.tr_ord_big x
@@ -440,15 +440,15 @@ LIMIT 100 OFFSET 30000
 
 FROM    startdbpg.tr_ord_big o
 
-        /* 화면 표시용 회원 정보 */
+        /* Member information for display */
         LEFT OUTER JOIN startdbpg.ms_mbr_big m
             ON m.mbr_id = o.mbr_id
 
-        /* 화면 표시용 매장 정보 */
+        /* Shop information for display */
         LEFT OUTER JOIN startdbpg.ms_shop_big s
             ON s.shop_id = o.shop_id
 
-        /* 해당일의 매장·회원별 준비/제조 완료/픽업 완료 실적 */
+        /* Prepared / made / picked-up results by shop and member for the day */
         LEFT OUTER JOIN (
             SELECT  r.shop_id
                     ,r.mbr_id
@@ -966,14 +966,14 @@ LIMIT 100 OFFSET 10000
 ;]]></sql>
   </sample>
   <sample id="checker_bad_n02_1" name="BAD · [권장:정합+성능]MAX + 1로 새 번호 생성 · N02 — 세션 A" source_url="https://app.notion.com/p/405d0a5219e480c4b066fb38099e131e">
-    <sql><![CDATA[-- 세션A
--- 데이터 초기화 (두 세션 실행 전에 완료)
+    <sql><![CDATA[-- Session A
+-- Reset the data (finish before running the two sessions)
 TRUNCATE TABLE startdbpg.tr_ord_refund_max;
 
 -- 1
 BEGIN;
 
--- 2 (번호 1 생성, 아직 커밋하지 않음)
+-- 2 (creates number 1, not committed yet)
 INSERT INTO startdbpg.tr_ord_refund_max
        (refund_req_no ,ord_no ,refund_amt ,refund_reason ,req_st ,req_dtm)
 SELECT COALESCE(MAX(refund_req_no), 0) + 1
@@ -982,11 +982,11 @@ FROM   startdbpg.tr_ord_refund_max;
 
 
 
--- 5 (B가 락 대기 중인 상태에서 커밋)
+-- 5 (commit while B is waiting for the lock)
 COMMIT;]]></sql>
   </sample>
   <sample id="checker_bad_n02_2" name="BAD · [권장:정합+성능]MAX + 1로 새 번호 생성 · N02 — 세션 B" source_url="https://app.notion.com/p/405d0a5219e480c4b066fb38099e131e">
-    <sql><![CDATA[-- 세션B
+    <sql><![CDATA[-- Session B
 
 
 
@@ -997,14 +997,14 @@ COMMIT;]]></sql>
 -- 3
 BEGIN;
 
--- 4 (동일 번호 1로 INSERT 시도 → 락 대기)
+-- 4 (tries to INSERT the same number 1 → waits for the lock)
 INSERT INTO startdbpg.tr_ord_refund_max
        (refund_req_no ,ord_no ,refund_amt ,refund_reason ,req_st ,req_dtm)
 SELECT COALESCE(MAX(refund_req_no), 0) + 1
        ,1 ,1000 ,'상품 누락 환불' ,'REQ' ,'2024-01-01'
 FROM   startdbpg.tr_ord_refund_max;
 
--- 6 (A의 COMMIT 후 기본키 중복 오류)
+-- 6 (primary key duplicate error after A commits)
 -- 7
 ROLLBACK;]]></sql>
   </sample>

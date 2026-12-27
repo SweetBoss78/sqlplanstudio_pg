@@ -3,10 +3,22 @@
 from difflib import SequenceMatcher
 import re
 
+from common.i18n import msg
 from common.sql_highlighter import sql_safe_line_boundaries, sql_token_spans
 
 
 _MARKER = re.compile(r'^\s*--\s*>\s*(.*)$')
+# Suffixes written by the AI in each output language; one SQL may mix earlier languages.
+_START_SUFFIXES = ('(시작)', '(start)', '(開始)', '(开始)')
+_END_SUFFIXES = ('(끝)', '(end)', '(終了)', '(结束)')
+
+
+def _title(text, suffixes):
+    """Return the note without its pair suffix, or None when it has no such suffix."""
+    for suffix in suffixes:
+        if text.endswith(suffix):
+            return text[:-len(suffix)].strip()
+    return None
 
 
 def inline_single_change_comments(sql):
@@ -17,7 +29,7 @@ def inline_single_change_comments(sql):
     result = []
     for i, line in enumerate(lines):
         marker = _MARKER.match(line) if safe[i] else None
-        if (marker and not marker.group(1).endswith(('(시작)', '(끝)')) and i > 0
+        if (marker and not marker.group(1).endswith(_START_SUFFIXES + _END_SUFFIXES) and i > 0
                 and safe[i - 1] and safe[i] and result and result[-1].strip()
                 and result[-1].strip() != ';'):
             # Do not attach to a comment-only line, which could be a block marker.
@@ -72,12 +84,11 @@ def ensure_change_comments(original, rewritten):
     for physical in range(len(lines)):
         if physical in markers:
             text = markers[physical]
-            if text.endswith('(시작)'):
-                stack.append((text[:-4].strip(), logical))
-            elif text.endswith('(끝)'):
-                title = text[:-3].strip()
+            if (title := _title(text, _START_SUFFIXES)) is not None:
+                stack.append((title, logical))
+            elif (title := _title(text, _END_SUFFIXES)) is not None:
                 if stack and stack[-1][0] == title:
-                    _title, start = stack.pop()
+                    _note, start = stack.pop()
                     paired.append((start, logical))
             elif logical:
                 singles.add(logical - 1)
@@ -123,10 +134,10 @@ def ensure_change_comments(original, rewritten):
         indent = re.match(r'\s*', lines[first]).group()
         # These labels describe the observed diff, without inventing a tuning rationale.
         if multiple:
-            insertions.setdefault(first, []).append(indent + '-- > AI 추천 SQL 변경(시작)')
-            insertions.setdefault(last, []).append(indent + '-- > AI 추천 SQL 변경(끝)')
+            insertions.setdefault(first, []).append(indent + '-- > ' + msg('AI 추천 SQL 변경(시작)'))
+            insertions.setdefault(last, []).append(indent + '-- > ' + msg('AI 추천 SQL 변경(끝)'))
         else:
-            lines[first] = lines[first].rstrip() + ' -- > AI 추천 SQL 변경'
+            lines[first] = lines[first].rstrip() + ' -- > ' + msg('AI 추천 SQL 변경')
     result = []
     for i in range(len(lines) + 1):
         result.extend(insertions.get(i, ()))

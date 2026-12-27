@@ -1,6 +1,7 @@
 """Claude Messages payload and response adaptation for structured AI features."""
 
 import json
+from .i18n import msg
 
 from .ai_text import AITextError
 
@@ -47,17 +48,17 @@ def build_payload(model, instructions, input_text, output_schema, effort, max_to
 
 def parse_response(data):
     if not isinstance(data, dict) or data.get('type') != 'message':
-        raise AITextError('Claude 응답 형식을 읽을 수 없습니다.')
+        raise AITextError(msg('Claude 응답 형식을 읽을 수 없습니다.'))
     details = data.get('stop_details')
     if data.get('stop_reason') == 'refusal' or isinstance(details, dict) and details.get('type') == 'refusal':
-        raise AITextError('Claude가 요청을 거절하여 기존 내용을 유지했습니다.')
+        raise AITextError(msg('Claude가 요청을 거절하여 기존 내용을 유지했습니다.'))
     if data.get('stop_reason') != 'end_turn':
-        raise AITextError('Claude 응답이 완료되지 않아 기존 내용을 유지했습니다. 출력 한도 또는 요청 내용을 확인하세요.')
+        raise AITextError(msg('Claude 응답이 완료되지 않아 기존 내용을 유지했습니다. 출력 한도 또는 요청 내용을 확인하세요.'))
     content = data.get('content')
     if not isinstance(content, list):
-        raise AITextError('Claude 응답에 결과 메시지가 없습니다.')
+        raise AITextError(msg('Claude 응답에 결과 메시지가 없습니다.'))
     text = ''.join(block['text'] for block in content
                    if isinstance(block, dict) and block.get('type') == 'text' and isinstance(block.get('text'), str))
     if not text.strip():
-        raise AITextError('Claude 응답에 결과 메시지가 없습니다.')
+        raise AITextError(msg('Claude 응답에 결과 메시지가 없습니다.'))
     return text
