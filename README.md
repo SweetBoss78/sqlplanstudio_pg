@@ -27,9 +27,17 @@ These screens use a sample database. The program is available in English, Korean
 
 ![Execution plan with time and buffer share per step](docs/images/execution_plan.png)
 
+**Execution plan graph** - Shows the order of the steps. Steps with a heavier load are darker, and more rows make a thicker line.
+
+![Execution plan drawn as a graph](docs/images/plan_graph.png)
+
 **Before and after comparison** - Shows two registered SQL statements and their execution plans side by side.
 
 ![Before and after comparison of SQL and execution plans](docs/images/before_after.png)
+
+**AI SQL Tuning** - AI changes the SQL, runs it, and compares the time and the result with the original.
+
+![Original SQL and the faster SQL recommended by AI](docs/images/ai_tuning.png)
 
 **AI SQL Rewrite** - Rewrites SQL with the help of AI.
 

@@ -27,9 +27,17 @@
 
 ![Execution plan with time and buffer share per step](docs/images/execution_plan.png)
 
+**실행계획 그래프** - 처리 순서를 그림으로 보여줍니다. 부하가 큰 단계는 색이 진하고, 행이 많을수록 선이 굵습니다.
+
+![Execution plan drawn as a graph](docs/images/plan_graph.png)
+
 **개선전·개선후 비교** - 등록한 두 SQL과 실행계획을 나란히 보여줍니다.
 
 ![Before and after comparison of SQL and execution plans](docs/images/before_after.png)
+
+**AI SQL 튜닝** - AI가 SQL을 바꿔 실제로 실행하고, 시간과 결과를 원본과 비교합니다.
+
+![Original SQL and the faster SQL recommended by AI](docs/images/ai_tuning.png)
 
 **AI SQL 변경** - AI를 활용해 SQL을 재작성합니다.
 
