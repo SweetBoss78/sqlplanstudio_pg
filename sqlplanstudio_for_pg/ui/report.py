@@ -4,29 +4,30 @@ from .i18n import SETTINGS_PATH, catalog, tr
 from common.i18n import msg
 
 import re
-from datetime import datetime
 from html import escape
-from pathlib import Path
 from ..paths import editable_resource_path
 
-from PyQt6.QtCore import QPoint, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QFont, QIcon, QTextCursor
-from PyQt6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplitter, QToolButton, QLayout, QVBoxLayout, QWidget
+from PySide6.QtCore import QPoint, Qt, QTimer, Signal
+from PySide6.QtGui import QFont, QTextCursor
+from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplitter, QToolButton, QLayout, QVBoxLayout, QWidget
 
 from common.ui_bullet_editor import BulletListEditor
 from common.ui_section_bullet_editor import SectionBulletEditor
 from common.ui_xml_form import XmlInputForm
 from common.ui_markdown_preview import MarkdownPreviewDialog
 from common.ui_panels import panel_header, header_separator
-from common.ui_theme import theme_color, themed_style
+from common.ui_theme import themed_style
 from common.ui_settings import read_ui_settings, update_ui_settings
 from common.ui_fonts import apply_code_font,font_manager
 from .icons import apply_button_icon
+from .copy_button import CopyButton
 from ..services.cause_polish import CausePolishSource
 from ..services.report_improvements import IMPROVEMENT_SECTIONS, NO_IMPROVEMENT, build_improvement_methods
+from ..services.report_html import report_html
 from ..services.report_markdown import build_report_markdown
 from ..services.report_language import text as report_text
 from ..services.report_load import LoadedReport
+from ..services.report_location import default_report_name, report_folder
 from ..models import AnalysisError, AnalysisInput
 from ..services.plan_analysis import analyze_plan
 from ..services.cause_review import serialize_parsed_plan
@@ -35,7 +36,8 @@ from ..services.report_precautions import precaution_items
 
 from .plan_input import LineNumberEditor
 from .sql_line_diff import EditorPairDiff
-from .report_section import ReportSection,ReportSectionShortcut
+from .sql_rewrite_diff import SqlRewriteDiff
+from .report_section import ReportSection,ReportSectionShortcut,fit_height
 from .sql_toolbar_style import style_primary_action
 from common.sql_highlighter import SqlSyntaxHighlighter
 from .report_focus import focus_report_widget
@@ -45,9 +47,6 @@ from .object_lookup_controls import ObjectLookupControls
 _RATIONALE_TITLE = report_text('rationale')
 _CAUSES_TITLE = report_text('causes')
 _IMPROVEMENTS_TITLE = report_text('improvements')
-def _comparison_colors(title):
-    tone = title.lower()
-    return theme_color(tone + '_bg'), theme_color('border'), theme_color(tone + '_fg')
 
 
 def _buffers_summary(total: int | None, hit: int | None, read: int | None) -> str:
@@ -62,39 +61,16 @@ def _snapshot_summary(time: str, buffers: str) -> str:
 
 
 class _ComparisonSide(QWidget):
-    set_to_sql_requested = pyqtSignal(str, str)
-    section_toggled = pyqtSignal(str,bool)
+    set_to_sql_requested = Signal(str, str)
+    section_toggled = Signal(str,bool)
 
     def __init__(self, title: str, font: QFont, parent=None) -> None:
         super().__init__(parent)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        label = QLabel(tr('label.before') if title == 'Before' else tr('label.after'))
-        label.setProperty("sectionTitle", True)
-        title_font = label.font()
-        title_font.setBold(True)
-        label.setFont(title_font)
-        background, border, foreground = _comparison_colors(title)
-        header_panel = panel_header(background=background, border=border, tone=title.lower())
-        themed_style(label, f'color: @{title.lower()}_fg@;')
-        header = QHBoxLayout(header_panel)
-        header.setContentsMargins(10, 4, 10, 4)
-        header.setSpacing(6)
-        bullet = QLabel()
-        bullet.setFixedSize(12, 12)
-        bullet.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        bullet_path = Path(__file__).resolve().parents[1] / 'resources' / f'snapshot_{title.lower()}.svg'
-        bullet.setPixmap(QIcon(str(bullet_path)).pixmap(12, 12))
-        header.addWidget(bullet)
-        header.addWidget(label)
-        self.info_label = QLabel()
-        self.info_label.setTextFormat(Qt.TextFormat.PlainText)
-        self.info_label.setWordWrap(False)
-        self.info_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.info_label.setMinimumWidth(0)
-        header.addWidget(self.info_label)
-        header.addStretch()
+        side_name = tr('label.before') if title == 'Before' else tr('label.after')
+        tone = title.lower()
         self.set_to_sql_button = QPushButton(tr('ui.report.set_to_sql_74f9f337'))
         apply_button_icon(self.set_to_sql_button, 'copy')
         self.set_to_sql_button.setAutoDefault(False)
@@ -102,8 +78,6 @@ class _ComparisonSide(QWidget):
         self.set_to_sql_button.clicked.connect(
             lambda: self.set_to_sql_requested.emit(self.sql_editor.toPlainText(), self.plan_editor.toPlainText())
         )
-        header.addWidget(self.set_to_sql_button)
-        layout.addWidget(header_panel)
         self.code_splitter = QSplitter(Qt.Orientation.Vertical)
         self.code_splitter.setChildrenCollapsible(False)
         self.code_splitter.setHandleWidth(7)
@@ -111,6 +85,7 @@ class _ComparisonSide(QWidget):
         self.plan_editor = LineNumberEditor()
         self._sql_highlighter = SqlSyntaxHighlighter(self.sql_editor.document())
         self.code_sections={}
+        self.copy_buttons={}
         for name, editor in (("SQL", self.sql_editor), ("Execution Plan", self.plan_editor)):
             editable=title=='After' and name=='SQL'
             editor.setReadOnly(not editable)
@@ -125,7 +100,7 @@ class _ComparisonSide(QWidget):
             page_layout.setContentsMargins(0,0,0,0)
             page_layout.setSpacing(0)
             caption=QToolButton()
-            caption.setText(name)
+            caption.setText(f'{side_name} {name}')
             if editable:
                 caption.setToolTip(editor.toolTip())
             caption.setCheckable(True)
@@ -135,10 +110,22 @@ class _ComparisonSide(QWidget):
             caption.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed)
             caption.setCursor(Qt.CursorShape.PointingHandCursor)
             caption.setProperty('sectionTitle',True)
-            themed_style(caption,'QToolButton {background:@header@;color:@text@;border:none;'
-                'border-bottom:1px solid @border@;padding:3px 8px;text-align:left;font-weight:600;}'
+            themed_style(caption,f'QToolButton {{background:transparent;color:@{tone}_fg@;border:none;'
+                'padding:3px 8px;text-align:left;font-weight:700;}'
                 'QToolButton:hover {color:@accent@;}')
-            page_layout.addWidget(caption)
+            bar=QFrame()
+            bar.setObjectName('codeSectionBar')
+            themed_style(bar,f'QFrame#codeSectionBar {{background:@{tone}_bg@;border:1px solid @border@;}}')
+            bar_layout=QHBoxLayout(bar)
+            bar_layout.setContentsMargins(0,3,6,3)
+            bar_layout.setSpacing(6)
+            bar_layout.addWidget(caption,1)
+            if name=='SQL':
+                bar_layout.addWidget(self.set_to_sql_button)
+            copy=CopyButton(editor,f'{side_name} {name}')
+            self.copy_buttons[name]=copy
+            bar_layout.addWidget(copy)
+            page_layout.addWidget(bar)
             page_layout.addWidget(editor,1)
             self.code_splitter.addWidget(page)
             self.code_sections[name]=(caption,page,editor)
@@ -153,8 +140,9 @@ class _ComparisonSide(QWidget):
     def _update_code_heights(self):
         for index,(caption,page,_editor) in enumerate(self.code_sections.values()):
             expanded=caption.isChecked()
-            page.setMinimumHeight(caption.sizeHint().height()+100 if expanded else caption.sizeHint().height())
-            page.setMaximumHeight(16777215 if expanded else caption.sizeHint().height())
+            bar_height=caption.parentWidget().sizeHint().height()
+            page.setMinimumHeight(bar_height+100 if expanded else bar_height)
+            page.setMaximumHeight(16777215 if expanded else bar_height)
             self.code_splitter.setStretchFactor(index,1 if expanded else 0)
 
     def _toggle_code_section(self,name,expanded):
@@ -167,8 +155,7 @@ class _ComparisonSide(QWidget):
         self.section_toggled.emit(name,expanded)
 
     def set_snapshot(self, sql: str, plan: str, summary: str) -> None:
-        self.info_label.setText(f"| {summary}" if summary else "")
-        self.info_label.setToolTip(summary)
+        self.code_sections['SQL'][0].parentWidget().setToolTip(summary)
         for editor, content in ((self.sql_editor, sql), (self.plan_editor, plan)):
             editor.setExtraSelections([])
             editor.setPlainText(content)
@@ -178,10 +165,11 @@ class _ComparisonSide(QWidget):
 
 
 class ReportPanel(QWidget):
-    load_report_requested = pyqtSignal()
-    comparison_summary_changed = pyqtSignal(str, str)
-    snapshot_summaries_changed = pyqtSignal(object)
-    object_lookup_requested=pyqtSignal(str)
+    load_report_requested = Signal()
+    result_comparison_requested = Signal()
+    comparison_summary_changed = Signal(str, str)
+    snapshot_summaries_changed = Signal(object)
+    object_lookup_requested=Signal(str)
 
     def __init__(self, font: QFont, parent=None) -> None:
         super().__init__(parent)
@@ -198,7 +186,7 @@ class ReportPanel(QWidget):
         self.comparison_summary.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.comparison_summary.setProperty("sectionTitle", True)
         self.generate_report_button = QPushButton(tr('ui.report.generate_report_7ff2ef7d'))
-        apply_button_icon(self.generate_report_button, 'file-export')
+        style_primary_action(self.generate_report_button, 'file-export')
         self.generate_report_button.setAutoDefault(False)
         self.generate_report_button.setToolTip(tr('ui.report.generate_tuning_report_46b4e6e0'))
         self.generate_report_button.setAccessibleName(tr('ui.report.generate_tuning_report_bf9c9dea'))
@@ -215,6 +203,7 @@ class ReportPanel(QWidget):
         self.precautions_editor = BulletListEditor()
         self.precautions_editor.set_bullet_items(precaution_items())
         self.precautions_editor.setReadOnly(True)
+        self._result_check, self._result_check_sql = (), None
         self._before_revision = 0
         self._before_parsed_plan = ""
         self._before_slow_elements: tuple[str, ...] = ()
@@ -232,6 +221,8 @@ class ReportPanel(QWidget):
         self.before = _ComparisonSide("Before", font)
         self.after = _ComparisonSide("After", font)
         self.after.sql_editor.document().contentsChanged.connect(self._after_sql_changed)
+        for side in (self.before, self.after):
+            side.sql_editor.document().contentsChanged.connect(self._drop_outdated_result_check)
         self._syncing_comparison_split=False
         self._syncing_comparison_sections=False
         for source,target in ((self.before,self.after),(self.after,self.before)):
@@ -274,11 +265,12 @@ class ReportPanel(QWidget):
         self.edit_basic_xml_button.setToolTip(tr('report.edit_form_hint'))
         self.edit_basic_xml_button.clicked.connect(self.basic_info_editor.edit_template)
         header.addWidget(self.edit_basic_xml_button)
+        for control in (self.basic_columns_combo, self.edit_basic_xml_button):
+            self.basic_info.toggle.toggled.connect(control.setVisible)
         analysis = QWidget()
         analysis_layout = QVBoxLayout(analysis)
         analysis_layout.setContentsMargins(0, 0, 0, 0)
-        analysis_layout.setSpacing(8)
-        self.analysis_field_toggles=[]
+        analysis_layout.setSpacing(12)
         for title, editor in (
             (_RATIONALE_TITLE, self.improvement_rationale_editor),
             (_CAUSES_TITLE, self.performance_cause_editor),
@@ -289,38 +281,34 @@ class ReportPanel(QWidget):
             field_layout = QVBoxLayout(field)
             field_layout.setContentsMargins(0,0,0,0)
             field_layout.setSpacing(4)
-            actions=QHBoxLayout()
-            actions.setContentsMargins(0,0,0,0)
-            expanded=editor is not self.precautions_editor
-            label=QToolButton()
-            label.setText(title)
-            label.setCheckable(True)
-            label.setChecked(expanded)
-            label.setArrowType(Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow)
-            label.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-            label.setCursor(Qt.CursorShape.PointingHandCursor)
-            label.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed)
-            label.setAccessibleName(title)
-            label.toggled.connect(editor.setVisible)
-            label.toggled.connect(lambda checked,button=label:button.setArrowType(
-                Qt.ArrowType.DownArrow if checked else Qt.ArrowType.RightArrow))
-            self.analysis_field_toggles.append((label,editor,expanded))
             if editor is self.precautions_editor:
-                self.precautions_toggle=label
+                # Fixed guidance; only this one is worth folding.
+                label=self.precautions_toggle=QToolButton()
+                label.setCheckable(True)
+                label.setArrowType(Qt.ArrowType.RightArrow)
+                label.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+                label.setCursor(Qt.CursorShape.PointingHandCursor)
+                label.toggled.connect(editor.setVisible)
+                label.toggled.connect(lambda checked:self.precautions_toggle.setArrowType(
+                    Qt.ArrowType.DownArrow if checked else Qt.ArrowType.RightArrow))
+                themed_style(label,'QToolButton {background:transparent;border:none;color:@text@;'
+                    'font-weight:600;padding:2px 0;text-align:left;} QToolButton:hover {color:@accent@;}')
+                editor.hide()
+            else:
+                label=QLabel()
+                themed_style(label,'color:@text@;font-weight:600;padding:2px 0;')
+            label.setText(title)
+            label.setAccessibleName(title)
             label.setProperty('sectionTitle',True)
-            themed_style(label,'QToolButton {background:transparent;border:none;color:@text@;'
-                'font-weight:600;padding:2px 0;text-align:left;} QToolButton:hover {color:@accent@;}')
             editor.setAccessibleName(title)
-            editor.setFixedHeight(64 if editor is self.improvement_rationale_editor else
-                                  144 if editor is self.improvement_method_editor else 112)
-            actions.addWidget(label)
-            field_layout.addLayout(actions)
+            fit_height(editor,56,360)
+            field_layout.addWidget(label,0,Qt.AlignmentFlag.AlignLeft)
             field_layout.addWidget(editor)
-            editor.setVisible(expanded)
             analysis_layout.addWidget(field)
         self.comparison.setMinimumHeight(660)
         self.comparison.setMaximumHeight(840)
         self.reference_text = QPlainTextEdit()
+        self._ai_reference = ''
         self.reference_text.setReadOnly(False)
         self.reference_text.setCursorWidth(3)
         self.reference_text.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
@@ -328,17 +316,26 @@ class ReportPanel(QWidget):
         self.reference_text.setMaximumHeight(180)
         apply_code_font(self.reference_text)
         self.reference_text.setAccessibleName(tr('ui.report.reference_text_76427c6a'))
+        self.ai_tuning_editor = BulletListEditor()
+        self.ai_tuning_editor.setAccessibleName(report_text('ai_tuning'))
+        fit_height(self.ai_tuning_editor,56,480)
         self.sections = {
             'basic': self.basic_info,
             'analysis': ReportSection(report_text('analysis'), analysis),
             'comparison': ReportSection(tr('report.comparison_section'), self.comparison),
             'reference': ReportSection(report_text('reference'), self.reference_text),
+            'ai_tuning': ReportSection(report_text('ai_tuning'), self.ai_tuning_editor),
         }
         self.ai_write_button = QPushButton(tr('report.ai.write'))
         self.ai_write_button.setAutoDefault(False)
         self.ai_write_button.setToolTip(tr('report.ai.hint'))
-        style_primary_action(self.ai_write_button, 'sparkles')
+        apply_button_icon(self.ai_write_button, 'sparkles')
         self.sections['analysis'].header_actions.addWidget(self.ai_write_button)
+        self.result_compare_button = QPushButton(msg('결과 비교'))
+        self.result_compare_button.setAutoDefault(False)
+        self.result_compare_button.setToolTip(msg('개선 전후 SQL을 실행해 결과가 같은지 비교합니다. 필요할 때만 누르세요.'))
+        self.result_compare_button.clicked.connect(lambda _checked=False: self.result_comparison_requested.emit())
+        self.sections['comparison'].header_actions.addWidget(self.result_compare_button)
         self.comparison_expand_button=QPushButton(tr('report.workspace.expand_comparison'))
         self.comparison_expand_button.setAutoDefault(False)
         self.comparison_expand_button.clicked.connect(lambda:focus_report_widget(
@@ -353,20 +350,24 @@ class ReportPanel(QWidget):
         self.sections['reference'].toggle.setChecked(False)
         self.reference_text.textChanged.connect(self._update_reference_summary)
         self._update_reference_summary()
+        self.sections['ai_tuning'].toggle.setChecked(False)
+        self.ai_tuning_editor.textChanged.connect(self._update_ai_tuning_summary)
+        self._update_ai_tuning_summary()
         toolbar=panel_header()
         toolbar_layout=QHBoxLayout(toolbar)
         toolbar_layout.setContentsMargins(8,4,8,4)
         toolbar_layout.setSpacing(6)
+        self._shortcuts={}
         for name in self.sections:
-            shortcut=ReportSectionShortcut(tr('report.workspace.nav.'+name),
+            shortcut=self._shortcuts[name]=ReportSectionShortcut(tr('report.workspace.nav.'+name),
                 self.sections[name].toggle.text()+'\n'+tr('report.workspace.nav.hint'))
             shortcut.clicked.connect(lambda _checked=False,target=name:self.scroll_to_section(target))
             shortcut.double_clicked.connect(lambda target=name:self.focus_section(target))
             toolbar_layout.addWidget(shortcut)
         toolbar_layout.addStretch()
         toolbar_layout.addWidget(header_separator())
-        toolbar_layout.addWidget(self.generate_report_button)
         toolbar_layout.addWidget(self.load_report_button)
+        toolbar_layout.addWidget(self.generate_report_button)
         layout.addWidget(toolbar)
         page = QWidget()
         flow = QVBoxLayout(page)
@@ -381,12 +382,32 @@ class ReportPanel(QWidget):
         self.scroll_area.setWidgetResizable(True)
         self.scroll_area.setWidget(page)
         layout.addWidget(self.scroll_area, 1)
+        self._target_section=None
+        bar=self.scroll_area.verticalScrollBar()
+        bar.valueChanged.connect(self._mark_current_section)
+        bar.rangeChanged.connect(self._mark_current_section)
+        self._mark_current_section()
         self._update_comparison_summary()
 
     def focus_section(self,name):
         for key,section in self.sections.items():
             section.toggle.setChecked(key==name)
         self.scroll_to_section(name)
+
+    def _mark_current_section(self,*_):
+        """Show in the toolbar which section is being read."""
+        position=self.scroll_area.verticalScrollBar().value()
+        if self._target_section is not None and self._target_section[1]==position:
+            current=self._target_section[0]  # A short last section cannot reach the top.
+        else:
+            self._target_section=None
+            limit=position+self.scroll_area.viewport().height()//3
+            current=next(iter(self.sections))
+            for name,section in self.sections.items():
+                if section.y()<=limit:
+                    current=name
+        for name,shortcut in self._shortcuts.items():
+            shortcut.set_current(name==current)
 
     def scroll_to_section(self, name):
         section = self.sections[name]
@@ -395,7 +416,10 @@ class ReportPanel(QWidget):
             page=self.scroll_area.widget()
             page.layout().activate()
             top=section.mapTo(page,QPoint(0,0)).y()
-            self.scroll_area.verticalScrollBar().setValue(max(0,top-8))
+            bar=self.scroll_area.verticalScrollBar()
+            bar.setValue(max(0,top-8))
+            self._target_section=(name,bar.value())
+            self._mark_current_section()
         QTimer.singleShot(0,move_to_heading)
 
     def _sync_comparison_heights(self,source,target):
@@ -430,6 +454,10 @@ class ReportPanel(QWidget):
         self.sections['reference'].set_summary(tr('report.workspace.reference_lines',count=count)
             if count else tr('report.workspace.empty'))
 
+    def _update_ai_tuning_summary(self):
+        filled = bool(self.ai_tuning_editor.toPlainText().strip())
+        self.sections['ai_tuning'].set_summary('' if filled else tr('report.workspace.empty'))
+
     def _set_basic_columns(self, _index):
         columns = self.basic_columns_combo.currentData()
         if type(columns) is not int or columns not in (1, 2, 3):
@@ -458,7 +486,7 @@ class ReportPanel(QWidget):
         else:
             self._after_revision += 1
             self.basic_info_editor.set_text_value(
-                "tuning_id", msg("튜닝결과서") + datetime.now().strftime("_%Y%m%d_%H%M%S")
+                "tuning_id", default_report_name()
             )
         side.set_snapshot(sql, plan, summary)
         if before and degradation_causes is not None:
@@ -477,6 +505,19 @@ class ReportPanel(QWidget):
 
     def _after_sql_changed(self) -> None:
         self._after_revision += 1
+
+    def _compared_sql(self) -> tuple[str, str]:
+        return self.before.sql_editor.toPlainText(), self.after.sql_editor.toPlainText()
+
+    def set_result_check(self, entries) -> None:
+        """Outcome of comparing the results, kept only as long as both SQL stay as compared."""
+        self._result_check = tuple(entries)
+        self._result_check_sql = self._compared_sql() if self._result_check else None
+        self.sections['comparison'].set_summary(self._result_check[0][0] if self._result_check else '')
+
+    def _drop_outdated_result_check(self) -> None:
+        if self._result_check and self._compared_sql() != self._result_check_sql:
+            self.set_result_check(())
 
     @property
     def improvements_revision(self) -> tuple[int, int]:
@@ -507,6 +548,34 @@ class ReportPanel(QWidget):
 
     def apply_polished_improvements(self, items: tuple[str, ...]) -> None:
         self.improvement_method_editor.replace_editable_bullet_texts(items, include_empty=False)
+
+    def has_tuning_content(self) -> bool:
+        """Whether automatic tuning would replace something already in the report."""
+        editors = (self.before.sql_editor, self.before.plan_editor, self.after.sql_editor, self.after.plan_editor,
+                   self.performance_cause_editor, self.ai_tuning_editor)
+        texts = [editor.toPlainText() for editor in editors]
+        texts += self.improvement_method_editor.editable_bullet_items(include_empty=False)
+        return any(text.strip() for text in texts)
+
+    def _set_ai_tuning(self, entries) -> None:
+        self.ai_tuning_editor.set_bullet_items(tuple(text for text, _indent in entries),
+                                               indents=tuple(indent for _text, indent in entries))
+        self.ai_tuning_editor.moveCursor(QTextCursor.MoveOperation.Start)
+        self.sections['ai_tuning'].toggle.setChecked(bool(entries))
+
+    def apply_auto_tuning(self, *, causes, improvements, indexes, process, reference='') -> None:
+        """Fill in the AI's findings after both sides are registered; user-written fields stay."""
+        if causes:
+            self.performance_cause_editor.set_bullet_items(causes)
+        self.improvement_method_editor.replace_section_items(IMPROVEMENT_SECTIONS[0], improvements)
+        self.improvement_method_editor.replace_section_items(IMPROVEMENT_SECTIONS[1], indexes)
+        self._set_ai_tuning(process)
+        # Replace the list of an earlier tuning, but keep what the user wrote or added.
+        current = self.reference_text.toPlainText()
+        if self._ai_reference and self._ai_reference in current:
+            self.reference_text.setPlainText(current.replace(self._ai_reference, '', 1).strip('\n'))
+        self._ai_reference = reference
+        self.append_reference_text(reference)
 
     def restore_report(self, report: LoadedReport) -> tuple[str, ...]:
         values = self.basic_info_editor.prepare_labeled_values(report.basic_info)
@@ -547,7 +616,10 @@ class ReportPanel(QWidget):
             (self.improvement_method_editor, report.improvements),
         ):
             editor.set_bullet_items(tuple(text for text, _indent in entries), indents=tuple(indent for _text, indent in entries))
+        self._set_ai_tuning(report.ai_tuning)
+        self.set_result_check(report.result_check)
         self.reference_text.setPlainText(report.reference_info)
+        self._ai_reference = ''
         self.reference_text.moveCursor(QTextCursor.MoveOperation.Start)
         self.reference_text.verticalScrollBar().setValue(0)
         self._update_comparison_summary()
@@ -557,9 +629,9 @@ class ReportPanel(QWidget):
         known_labels = self.basic_info_editor.recognized_report_labels()
         return tuple(label for label in report.basic_info if label not in known_labels)
 
-    def _generate_report(self) -> None:
-        export_name = self.basic_info_editor.values().get("tuning_id", "")
-        markdown = build_report_markdown(
+    def report_document(self) -> tuple[str, str]:
+        """The file name chosen by the user, if any, and the report as Markdown."""
+        return self.basic_info_editor.values().get("tuning_id", ""), build_report_markdown(
             basic_info=self.basic_info_editor.labeled_values(),
             rationale=self.improvement_rationale_editor.bullet_entries(),
             causes=self.performance_cause_editor.bullet_entries(),
@@ -569,16 +641,27 @@ class ReportPanel(QWidget):
             after_sql=self.after.sql_editor.toPlainText(),
             after_plan=self.after.plan_editor.toPlainText(),
             reference_info=self.reference_text.toPlainText(),
+            ai_tuning=self.ai_tuning_editor.bullet_entries(),
+            result_check=self._result_check,
             locale=catalog.locale,
         )
+
+    def _generate_report(self) -> None:
+        export_name, markdown = self.report_document()
+        export_name = export_name or default_report_name()
         if self._report_dialog is None:
-            self._report_dialog = MarkdownPreviewDialog(report_text('title'), markdown, self.window(), export_name=export_name)
+            self._report_dialog = MarkdownPreviewDialog(report_text('title'), markdown, self.window(), export_name=export_name, html_export=report_html,
+                                                        export_folder=lambda: report_folder(SETTINGS_PATH))
         else:
             self._report_dialog.set_markdown(markdown, export_name=export_name)
-        if self._report_dialog.isMinimized():
-            self._report_dialog.showNormal()
-        else:
-            self._report_dialog.show()
+        before, after = (side.sql_editor.toPlainText() for side in (self.before, self.after))
+        comparison = None
+        if before.strip() and after.strip():
+            comparison = SqlRewriteDiff(before, after, self.before.sql_editor.font(), titles=(msg('개선 전'), msg('개선 후')))
+        self._report_dialog.set_comparison(msg('SQL 비교'), comparison)
+        # Bring back a minimized window; a maximized one stays maximized.
+        self._report_dialog.setWindowState(self._report_dialog.windowState() & ~Qt.WindowState.WindowMinimized)
+        self._report_dialog.show()
         self._report_dialog.raise_()
         self._report_dialog.activateWindow()
 
@@ -599,9 +682,13 @@ class ReportPanel(QWidget):
             tuple(text for title in IMPROVEMENT_SECTIONS for text in (title, NO_IMPROVEMENT)),
             indents=(1, 2) * len(IMPROVEMENT_SECTIONS),
         )
-        for editor in (self.improvement_rationale_editor, self.performance_cause_editor, self.improvement_method_editor):
+        self._set_ai_tuning(())
+        self.set_result_check(())
+        for editor in (self.improvement_rationale_editor, self.performance_cause_editor, self.improvement_method_editor,
+                       self.ai_tuning_editor):
             editor.document().clearUndoRedoStacks()
         self.reference_text.clear()
+        self._ai_reference = ''
         self.reference_object_controls.input.clear()
         self.basic_info_editor.reset_to_defaults()
         self._comparison_values = {before: ("?", _buffers_summary(None, None, None)) for before in (True, False)}
@@ -609,8 +696,8 @@ class ReportPanel(QWidget):
         for section in self.sections.values():
             section.expand()
         self.sections['reference'].toggle.setChecked(False)
-        for toggle,_editor,expanded in self.analysis_field_toggles:
-            toggle.setChecked(expanded)
+        self.sections['ai_tuning'].toggle.setChecked(False)
+        self.precautions_toggle.setChecked(False)
         for side in (self.before,self.after):
             for caption,_page,_editor in side.code_sections.values():
                 caption.setChecked(True)

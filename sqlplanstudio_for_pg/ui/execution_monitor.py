@@ -4,8 +4,8 @@ from time import perf_counter
 from datetime import datetime
 from uuid import uuid4
 
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal
-from PyQt6.QtWidgets import (QCheckBox, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtWidgets import (QCheckBox, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
                             QTabBar, QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout,
                             QAbstractItemView, QSizePolicy, QWidget)
 
@@ -27,8 +27,8 @@ def code_view():
 
 
 class ExecutionMonitorDialog(QDialog):
-    cancel_requested = pyqtSignal()
-    stopped = pyqtSignal()
+    cancel_requested = Signal()
+    stopped = Signal()
 
     def __init__(self, parent):
         super().__init__(parent)

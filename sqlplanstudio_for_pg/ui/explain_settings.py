@@ -1,5 +1,5 @@
 """Persistent, version-aware EXPLAIN preferences for each execution mode."""
-from PyQt6.QtWidgets import (QCheckBox, QComboBox, QGridLayout, QGroupBox, QLabel,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QGridLayout, QGroupBox, QLabel,
                             QPlainTextEdit, QVBoxLayout, QWidget)
 
 from common.explain_options import OPTIONS, MODES, applicable, explain_prefix, normalize_settings

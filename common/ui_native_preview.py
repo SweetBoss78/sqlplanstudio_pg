@@ -2,9 +2,9 @@
 
 from math import ceil
 
-from PyQt6.QtCore import QEvent, QSize, Qt, QTimer, QUrl, pyqtSignal
-from PyQt6.QtGui import QColor, QDesktopServices, QFontMetrics, QTextCursor, QTextDocument
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QFontMetrics, QTextCursor, QTextDocument
+from PySide6.QtWidgets import (
     QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QPlainTextEdit, QScrollArea, QSizePolicy,
     QPushButton, QStyle, QStyleOptionHeader, QTableWidget, QTableWidgetItem, QTextBrowser, QTextEdit, QToolButton, QVBoxLayout, QWidget,
 )
@@ -53,7 +53,7 @@ def _plain_text(html):
 class NativeMarkdownPreview(QWidget):
     """Shared native preview; callers supply Markdown through set_markdown()."""
 
-    word_selected = pyqtSignal(str)
+    word_selected = Signal(str)
 
     def __init__(self, parent=None, *, table_column_limits=None,table_font_role='document',heading_font_role=None):
         super().__init__(parent)

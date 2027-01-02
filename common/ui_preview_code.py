@@ -1,8 +1,8 @@
 """Read-only code block with a native, separately painted line-number gutter."""
 
-from PyQt6.QtCore import QRect, QSize, Qt
-from PyQt6.QtGui import QColor, QPainter
-from PyQt6.QtWidgets import QPlainTextEdit, QWidget
+from PySide6.QtCore import QRect, QSize, Qt
+from PySide6.QtGui import QColor, QPainter
+from PySide6.QtWidgets import QPlainTextEdit, QWidget
 
 from .ui_fonts import apply_code_font, font_for_role
 from .ui_theme import theme_color

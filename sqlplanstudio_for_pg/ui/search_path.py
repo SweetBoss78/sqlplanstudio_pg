@@ -1,7 +1,7 @@
 """Nonblocking schema choices next to the DB selector."""
 
-from PyQt6.QtCore import QThread, pyqtSignal
-from PyQt6.QtWidgets import QComboBox
+from PySide6.QtCore import QThread, Signal
+from PySide6.QtWidgets import QComboBox
 from ..services.search_path import read_search_paths, session_profile, prioritized_search_path
 from .i18n import tr
 
@@ -27,7 +27,7 @@ class SearchPathWorker(QThread):
 
 
 class SearchPathCombo(QComboBox):
-    loading_changed = pyqtSignal()
+    loading_changed = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)

@@ -1,8 +1,8 @@
 """Theme-aware line diff attached to existing read-only editor pairs."""
 
-from PyQt6.QtCore import QObject, QTimer
-from PyQt6.QtGui import QColor, QTextCursor, QTextFormat
-from PyQt6.QtWidgets import QTextEdit
+from PySide6.QtCore import QObject, QTimer
+from PySide6.QtGui import QColor, QTextCursor, QTextFormat
+from PySide6.QtWidgets import QTextEdit
 from common.ui_theme import on_theme_changed, theme_color
 from ..services.sql_diff import SqlDiff
 

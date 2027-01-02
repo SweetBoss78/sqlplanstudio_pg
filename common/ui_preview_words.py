@@ -3,9 +3,9 @@
 from html import escape
 import re
 
-from PyQt6.QtCore import QPointF
-from PyQt6.QtGui import QAbstractTextDocumentLayout, QPalette, QTextDocument, QTextLayout
-from PyQt6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem
+from PySide6.QtCore import QPointF
+from PySide6.QtGui import QAbstractTextDocumentLayout, QPalette, QTextDocument, QTextLayout
+from PySide6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem
 
 from .ui_theme import theme_color
 

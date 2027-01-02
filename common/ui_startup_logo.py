@@ -1,8 +1,8 @@
 """Theme-colored pixel mascot with a recurring sunglasses glint."""
 
-from PyQt6.QtCore import QElapsedTimer, QPointF, QRectF, Qt, QTimer, QUrl
-from PyQt6.QtGui import QColor, QDesktopServices, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
-from PyQt6.QtWidgets import QApplication, QDialog, QPushButton, QToolButton
+from PySide6.QtCore import QElapsedTimer, QPointF, QRectF, Qt, QTimer, QUrl
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
+from PySide6.QtWidgets import QApplication, QDialog, QPushButton, QToolButton
 from common.ui_theme import theme_color, on_theme_changed
 from .ui_icons import set_button_icon as apply_button_icon
 from .pixel_mascot import GRID_WIDTH, GRID_HEIGHT, THEME_PALETTES, mascot_pixels

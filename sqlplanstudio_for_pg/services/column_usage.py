@@ -1,8 +1,7 @@
 """Conservative, query-scope-aware column usage from PostgreSQL's parse tree."""
-import json
 import re
 
-from pglast.parser import parse_sql_json
+from common.sql_parser import parse_tree
 
 
 CATEGORIES = ('SELECT', 'WRITE', 'FILTER', 'EQUALITY', 'RANGE', 'LIKE', 'NULL', 'JOIN', 'GROUP BY', 'ORDER BY', 'HAVING')
@@ -16,7 +15,7 @@ def analyze_column_usage(sql, target_oid, resolve_relation, *, locations=None, c
     compound_groups optionally collects complete predicate-column sets for each
     query block and table binding, with Boolean operators retained as a caveat.
     """
-    tree=json.loads(parse_sql_json(sql))
+    tree=parse_tree(sql)
     observations=set()
     unresolved=0
     matched=False

@@ -4,9 +4,10 @@ from common.i18n import tr, action as ui_action
 
 from dataclasses import replace
 from typing import Callable
+from uuid import uuid4
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QVBoxLayout
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QVBoxLayout
 
 from .ui_dialog_footer import DialogFooter
 from .ui_panels import panel_header
@@ -16,7 +17,7 @@ class ProfileManagerDialog(QDialog):
     def __init__(
         self, store, catalog, *, title: str, description: str,
         editor_factory: Callable, details_text: Callable, delete_prompt: str, parent=None,
-        icon_factory: Callable | None = None,
+        icon_factory: Callable | None = None, allow_copy=False,
     ) -> None:
         super().__init__(parent)
         self.store, self.catalog = store, catalog
@@ -40,7 +41,8 @@ class ProfileManagerDialog(QDialog):
         actions.setSpacing(8)
         actions.addWidget(QLabel(tr('common.profile_manager.profiles_124a913a', fallback='등록된 프로필')))
         actions.addStretch()
-        for title, action in ((ui_action('action.add', fallback='추가'), self._add), (ui_action('action.edit', fallback='수정'), self._edit), (ui_action('action.delete', fallback='삭제'), self._delete)):
+        copy = ((ui_action('action.duplicate'), self._copy),) if allow_copy else ()
+        for title, action in ((ui_action('action.add', fallback='추가'), self._add), *copy, (ui_action('action.edit', fallback='수정'), self._edit), (ui_action('action.delete', fallback='삭제'), self._delete)):
             button = QPushButton(title)
             button.setAutoDefault(False)
             button.setFixedHeight(32)
@@ -96,6 +98,17 @@ class ProfileManagerDialog(QDialog):
 
     def _add(self) -> None:
         editor = self._editor_factory(None, self)
+        if editor.exec() == QDialog.DialogCode.Accepted:
+            self._commit(replace(self.catalog, profiles=(*self.catalog.profiles, editor.profile)), editor.profile.id)
+
+    def _copy(self) -> None:
+        current = self._current()
+        if current is None:
+            return
+        names, number = {p.name.casefold() for p in self.catalog.profiles}, 2
+        while f'{current.name} ({number})'.casefold() in names:
+            number += 1
+        editor = self._editor_factory(replace(current, id=str(uuid4()), name=f'{current.name} ({number})'), self)
         if editor.exec() == QDialog.DialogCode.Accepted:
             self._commit(replace(self.catalog, profiles=(*self.catalog.profiles, editor.profile)), editor.profile.id)
 

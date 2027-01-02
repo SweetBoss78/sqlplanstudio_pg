@@ -1,7 +1,7 @@
 """Index statistics with expandable physical partition indexes."""
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont
-from PyQt6.QtWidgets import QAbstractItemView,QHeaderView,QTreeWidget
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import QAbstractItemView,QHeaderView,QTreeWidget
 
 from common.ui_fonts import set_font_role
 from .i18n import tr

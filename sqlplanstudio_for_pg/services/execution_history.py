@@ -47,6 +47,7 @@ class AnalyzeRecord:
     explain_options: str = ''
     execution_options: str = ''
     transaction: str = ''
+    ai_tuning: str = ''  # 'Original' or 'Final' when AI tuning ran it.
 
 
 def parse_analyze_record(title, content):
@@ -91,7 +92,8 @@ def parse_analyze_record(title, content):
         fields.get('Database',''),fields.get('Search Path','DB default'),sql,plan,
         meta.execution_time_ms,meta.total_buffers,meta.total_buffers_hit,meta.total_buffers_read,
         fields.get('Host',''),fields.get('Port',''),fields.get('User',''),fields.get('EXPLAIN Options',''),
-        fields.get('Execution Options',''),fields.get('Transaction',''))
+        fields.get('Execution Options',''),fields.get('Transaction',''),
+        fields.get('AI Tuning',''))
 
 
 def read_analyze_records(directory, day=None, interrupted=lambda:False):

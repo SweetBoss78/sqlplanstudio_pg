@@ -7,17 +7,41 @@ from datetime import datetime
 from threading import Event, Lock
 from time import perf_counter
 
-from PyQt6.QtCore import QThread, pyqtSignal
+from PySide6.QtCore import QThread, Signal
 
 from common.db_explain import fetch_explain
 from common.db_query import RESULT_ROW_LIMIT, fetch_query
 from common.db_profiles import PostgreSQLProfile
 from ..services.execution_log import append_execution_log
+from ..services.sql_error_location import locate_error
+
+
+def sql_value_error(error: ValueError, sql: str) -> tuple[str, int | None]:
+    """The message and 1-based position of an error found before sending the SQL."""
+    from common.sql_parser import ParseError
+    cause = error.__cause__
+    if not isinstance(cause, ParseError):
+        return str(error), None
+    message = str(cause).removesuffix(f', at index {cause.position}')
+    if cause.position is not None:
+        position = cause.position + 1
+    else:
+        position = len(sql) + 1 if message.endswith('at end of input') else None
+    return tr('ui.explain_worker.sql_error_aa014ff1', p0='42601', p1=message), position
+
+
+def log_position(sql: str, position: int | None) -> str:
+    """Error position for the log, by line of the SQL logged above it."""
+    location = locate_error(sql, len(sql), sql, position)
+    if location is None:
+        return ''
+    return (f'\nPosition: {position} (line {location.line}, character {location.column})'
+            f'\n{location.line} | {location.line_text.strip()[:300]}')
 
 
 class ExplainWorker(QThread):
-    session_started = pyqtSignal(object)
-    phase_changed = pyqtSignal(str)
+    session_started = Signal(object)
+    phase_changed = Signal(str)
     def __init__(self, profile: PostgreSQLProfile, sql: str, parent=None, *, query: bool = False,
                  operation: str | None = None, row_limit: int = RESULT_ROW_LIMIT,
                  index_profile=None, explain_settings=None, execution_options=None) -> None:
@@ -36,6 +60,7 @@ class ExplainWorker(QThread):
         self.log_error = ''
         self.result = None
         self.error = ""
+        self.error_position: int | None = None  # 1-based character in self.sql
         self.cancelled = False
         self.elapsed = 0.0
         self._cancel_requested = Event()
@@ -80,7 +105,7 @@ class ExplainWorker(QThread):
         except ImportError:
             self.error = tr('ui.explain_worker.postgresql_driver_not_found_install_psycopg_bina_6e1e9cb9')
         except ValueError as error:
-            self.error = str(error)
+            self.error, self.error_position = sql_value_error(error, self.sql)
         except Exception as error:
             # 접속 오류 원문에는 인증정보가 포함될 수 있다.
             state = getattr(error, "sqlstate", None)
@@ -97,11 +122,12 @@ class ExplainWorker(QThread):
                 for label, attribute in (
                     ('Detail', 'message_detail'),
                     ('Hint', 'message_hint'),
-                    ('Position', 'statement_position'),
                 ):
                     value = getattr(diagnostic, attribute, None)
                     if value:
                         self.error += f'\n{label}: {value}'
+                position = getattr(diagnostic, 'statement_position', None)
+                self.error_position = int(position) if position else None
             else:
                 self.error = tr('ui.explain_worker.execution_failed_check_the_db_connection_server__1402fbd9')
         finally:
@@ -116,7 +142,8 @@ class ExplainWorker(QThread):
                     started_at=started_at, finished_at=datetime.now().astimezone(),
                     profile=self._profile, operation=self.operation, sql=self.sql,
                     elapsed=self.elapsed, plan=self.plan if not self.query else '',
-                    error=self.error, cancelled=self.cancelled,
+                    error=self.error + log_position(self.sql, self.error_position),
+                    cancelled=self.cancelled,
                     execution_context=self.execution_context,
                 )
             except (OSError, UnicodeError):

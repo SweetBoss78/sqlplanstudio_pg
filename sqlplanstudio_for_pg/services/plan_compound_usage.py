@@ -1,9 +1,7 @@
 """Compound access predicates from one non-executing generic plan per SQL."""
 import json
 
-from pglast import ast, parse_sql
-from pglast.stream import RawStream
-from pglast.visitors import Visitor
+from common.sql_parser import ast, deparse_statement, drop_text_casts, parse_sql, walk
 
 from .column_usage import analyze_column_usage
 from .condition_shape import shape
@@ -27,59 +25,20 @@ def explainable_statement(query):
     if kind is None:
         raise ValueError('Only SELECT, INSERT, UPDATE and DELETE statements are included')
     top=statement
-    class Check(Visitor):
-        def visit(self,ancestors,node):
-            if node is not top and isinstance(node,(ast.InsertStmt,ast.UpdateStmt,ast.DeleteStmt,ast.MergeStmt)):
-                raise ValueError('Data-modifying CTE is excluded')
-            if isinstance(node,ast.SelectStmt) and (node.intoClause or node.lockingClause):
-                raise ValueError('SELECT INTO / row locking is excluded')
-    Check()(statement)
-    return RawStream()(statement),kind
-
-
-class _CompatibleTextCasts(Visitor):
-    def __init__(self,alias,columns):
-        super().__init__()
-        self.alias,self.columns=alias,columns
-
-    def visit_TypeCast(self,ancestors,node):
-        names=tuple(part.sval for part in node.typeName.names or () if isinstance(part,ast.String))
-        if names not in (('text',),('pg_catalog','text')) or not isinstance(node.arg,ast.ColumnRef):
-            return
-        fields=node.arg.fields or ()
-        if (all(isinstance(part,ast.String) for part in fields) and fields
-                and fields[-1].sval in self.columns
-                and (len(fields)==1 or len(fields)==2 and fields[0].sval==self.alias)):
-            return node.arg
+    for node in walk(statement):
+        if node is not top and isinstance(node,(ast.InsertStmt,ast.UpdateStmt,ast.DeleteStmt,ast.MergeStmt)):
+            raise ValueError('Data-modifying CTE is excluded')
+        if isinstance(node,ast.SelectStmt) and (node.intoClause or node.lockingClause):
+            raise ValueError('SELECT INTO / row locking is excluded')
+    return deparse_statement(query),kind
 
 
 def _compatible_expression(expression,alias,columns):
-    if not expression:
-        return ''
-    statement=parse_sql('SELECT 1 WHERE '+expression)[0].stmt
-    _CompatibleTextCasts(alias,columns)(statement)
-    return RawStream()(statement.whereClause)
+    return drop_text_casts(expression,alias,columns) if expression else ''
 
 
-class _CanonicalAlias(Visitor):
-    def __init__(self,alias):
-        super().__init__()
-        self.alias=alias
-
-    def visit_ColumnRef(self,ancestors,node):
-        fields=node.fields or ()
-        if len(fields)==2 and isinstance(fields[0],ast.String) and fields[0].sval==self.alias:
-            node.fields=(fields[-1],)
-
-
-class _TargetReference(Visitor):
-    def __init__(self):
-        super().__init__()
-        self.found=False
-
-    def visit_ColumnRef(self,ancestors,node):
-        if len(node.fields or ())==1:
-            self.found=True
+def _references_target(expression):
+    return any(isinstance(node,ast.ColumnRef) and len(node.fields or ())==1 for node in walk(expression))
 
 
 def _index_seek_predicates(expression,alias):
@@ -87,20 +46,20 @@ def _index_seek_predicates(expression,alias):
     if not expression:
         return ()
     statement=parse_sql('SELECT 1 WHERE '+expression)[0].stmt
-    _CanonicalAlias(alias)(statement)
+    for node in walk(statement):
+        fields=node.fields or () if isinstance(node,ast.ColumnRef) else ()
+        if len(fields)==2 and isinstance(fields[0],ast.String) and fields[0].sval==alias:
+            node.fields=(fields[-1],)
     roles={}
     uncertain=False
     def direct(node):
         if isinstance(node,ast.ColumnRef) and len(node.fields or ())==1 and isinstance(node.fields[0],ast.String):
             return node.fields[0].sval
         return None
-    class Predicates(Visitor):
-        def visit_BoolExpr(self,ancestors,node):
-            nonlocal uncertain
-            if node.boolop.name!='AND_EXPR':
-                uncertain=True
-
-        def visit_A_Expr(self,ancestors,node):
+    for node in walk(statement):
+        if isinstance(node,ast.BoolExpr):
+            uncertain=uncertain or node.boolop.name!='AND_EXPR'
+        elif isinstance(node,ast.A_Expr):
             operator=''.join(part.sval for part in node.name or () if isinstance(part,ast.String))
             kind=node.kind.name
             mode='EQ' if operator=='=' and kind in ('AEXPR_OP','AEXPR_OP_ANY','AEXPR_IN') else (
@@ -108,17 +67,12 @@ def _index_seek_predicates(expression,alias):
             if mode:
                 for operand,other in ((node.lexpr,node.rexpr),(node.rexpr,node.lexpr)):
                     name=direct(operand)
-                    refs=_TargetReference()
-                    if other is not None:
-                        refs(other)
-                    if name and not refs.found:
+                    if name and not _references_target(other):
                         roles.setdefault(name,set()).add(mode)
-
-        def visit_NullTest(self,ancestors,node):
+        elif isinstance(node,ast.NullTest):
             name=direct(node.arg)
             if name:
                 roles.setdefault(name,set()).add('EQ' if node.nulltesttype.name=='IS_NULL' else 'RANGE')
-    Predicates()(statement)
     if uncertain:
         for modes in roles.values():
             modes.add('CHECK')

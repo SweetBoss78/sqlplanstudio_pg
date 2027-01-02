@@ -1,6 +1,6 @@
 """Access path cards: conditions wanted by SQL, paths chosen by plans, and writes."""
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QLabel,QVBoxLayout,QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QLabel,QVBoxLayout,QWidget
 
 from common.ui_fonts import set_font_role
 from common.ui_theme import themed_style
@@ -111,6 +111,33 @@ def _term(term):
     return f"{name} {operator} {VALUE_MARKS.get(value) or '['+tr('stat_usage.access.value.'+value)+']'}"
 
 
+def _path_conditions(path):
+    terms=[' AND '.join(map(_term,path['terms']))] if path['terms'] else []
+    if path['alternatives']:
+        terms.append('OR('+', '.join(map(_term,path['alternatives']))+')')
+    return ' · '.join(terms),[f"{_term(term)} ({tr('stat_usage.access.blocked.'+reason)})" for term,reason in path['others']]
+
+
+def access_path_text(data,limit=20):
+    """The slowest paths with a condition, as plain lines; empty when nothing is recorded."""
+    lines=[]
+    for path in sorted(data['sql_paths'],key=lambda item:-item['exec_time']):
+        conditions,others=_path_conditions(path)
+        if not conditions and not others:
+            continue
+        index=tr('stat_usage.access.no_index')
+        if path['index']:
+            name,matched,total=path['index']
+            index=f'{name} ({matched}/{total})'
+        lines.append(f"{len(lines)+1}. {path['statement'].upper()} · {conditions or tr('stat_usage.access.no_condition')}\n"
+            f"   {tr('stat_usage.access.matched_index')}: {index} · SQLs: {path['sqls']:,} · Calls: {path['calls']:,} · "
+            f"Time: {format_duration(path['exec_time'])} ({_share(path['exec_time'],data['total_exec_time'])})"
+            +(f"\n   {tr('stat_usage.access.others')}: {', '.join(others)}" if others else ''))
+        if len(lines)==limit:
+            break
+    return '\n'.join(lines)
+
+
 def sql_path_table(table_factory,data):
     """Return (table, SQLs column)."""
     headers=[('statement',tr('stat_usage.access.statement'),''),
@@ -120,17 +147,14 @@ def sql_path_table(table_factory,data):
         ('others',tr('stat_usage.access.others'),tr('stat_usage.access.others_hint'))]
     rows,tips=[],[]
     for path in data['sql_paths']:
-        terms=[' AND '.join(map(_term,path['terms']))] if path['terms'] else []
-        if path['alternatives']:
-            terms.append('OR('+', '.join(map(_term,path['alternatives']))+')')
-        others=[f"{_term(term)} ({tr('stat_usage.access.blocked.'+reason)})" for term,reason in path['others']]
+        conditions,others=_path_conditions(path)
         index,seek='—','—'
         if path['index']:
             index,matched,total=path['index']
             seek=_seek_blocks(matched,total)
         elif path['equal'] or path['ranged']:
             index=tr('stat_usage.access.no_index')
-        rows.append([path['statement'].upper(),' · '.join(terms) or tr('stat_usage.access.no_condition'),index,seek,
+        rows.append([path['statement'].upper(),conditions or tr('stat_usage.access.no_condition'),index,seek,
             format_duration(path['exec_time']),_share(path['exec_time'],data['total_exec_time']),
             path['sqls'],path['calls'],', '.join(others) or '—'])
         tips.append(dict(others='\n'.join(others)))

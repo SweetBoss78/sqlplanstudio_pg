@@ -2,10 +2,10 @@
 
 from .i18n import tr, action as ui_action
 
-from PyQt6.QtCore import QAbstractTableModel, QModelIndex, QRect, Qt
-from PyQt6.QtGui import QColor
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, QRect, Qt
+from PySide6.QtGui import QColor
 from common.ui_theme import theme_color
-from PyQt6.QtWidgets import QStyledItemDelegate
+from PySide6.QtWidgets import QStyledItemDelegate
 
 from ..models import AnalysisResult, NodeKind
 from .plan_models import COLUMNS, METRIC_RATIOS, NODE_ID_ROLE, RATIO_ROLE, RAW_VALUE_ROLE, display_metric_value, ratio_tooltip

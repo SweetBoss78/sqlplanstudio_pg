@@ -2,10 +2,10 @@
 from html import escape
 import csv
 
-from PyQt6.QtCore import (QAbstractAnimation,QDate,QEasingCurve,QEvent,
-    QPropertyAnimation,QThread,QSize,Qt,QTimer,pyqtSignal)
-from PyQt6.QtGui import QColor,QPainter,QPen
-from PyQt6.QtWidgets import (QApplication,QFrame,QHBoxLayout,QLabel,QListWidget,QListWidgetItem,
+from PySide6.QtCore import (QAbstractAnimation,QDate,QEasingCurve,QEvent,
+    QPropertyAnimation,QThread,QSize,Qt,QTimer,Signal)
+from PySide6.QtGui import QColor,QPainter,QPen
+from PySide6.QtWidgets import (QApplication,QFrame,QHBoxLayout,QLabel,QListWidget,QListWidgetItem,
     QToolButton,QVBoxLayout,QWidget,QSizePolicy,QToolTip,QDateEdit,QListView,QGraphicsOpacityEffect)
 
 from common.ui_theme import on_theme_changed, theme_color, themed_style
@@ -13,7 +13,12 @@ from common.ui_icons import TABLER_DIR, svg_icon
 from ..services.execution_history import read_analyze_records
 from ..services.execution_log import LOG_DIRECTORY
 from .i18n import tr
+from common.i18n import msg
 from .icons import ICON_DIR
+
+
+def ai_tuning_text(role):
+    return msg('AI SQL 튜닝')+' · '+(msg('최종') if role=='Final' else msg('원본'))
 
 
 class _ContextLabel(QLabel):
@@ -32,7 +37,7 @@ class _ContextLabel(QLabel):
 
 class _HistoryCard(QFrame):
     """Compact metrics card with SQL excerpts and single-click review."""
-    activated=pyqtSignal()
+    activated=Signal()
 
     def __init__(self, record, tags, parent=None,*,latest=False):
         super().__init__(parent)
@@ -64,6 +69,8 @@ class _HistoryCard(QFrame):
         timestamp.setStyleSheet(f'color:{theme_color("secondary")};font-weight:600;')
         top.addWidget(timestamp)
         top.addStretch()
+        if record.ai_tuning:
+            top.addWidget(self._ai_tag(record.ai_tuning))
         for text,tone in tags:
             tag=QWidget()
             tag.setStyleSheet('background:transparent;border:none;')
@@ -120,6 +127,23 @@ class _HistoryCard(QFrame):
         chip.raise_()
         for label in self.findChildren(QLabel):
             label.installEventFilter(self)
+
+    @staticmethod
+    def _ai_tag(role):
+        """Marks a run made by AI tuning: the original or the SQL it chose."""
+        color=theme_color('accent')
+        tag=QWidget()
+        tag.setToolTip(ai_tuning_text(role))
+        layout=QHBoxLayout(tag)
+        layout.setContentsMargins(0,0,0,0)
+        layout.setSpacing(3)
+        image=QLabel()
+        image.setPixmap(svg_icon(TABLER_DIR/'sparkles.svg',{'#52647b':color,'currentColor':color}).pixmap(13,13))
+        layout.addWidget(image)
+        label=QLabel('AI '+(msg('최종') if role=='Final' else msg('원본')))
+        label.setStyleSheet(f'color:{color};font-weight:700;')
+        layout.addWidget(label)
+        return tag
 
     def eventFilter(self,watched,event):
         if (event.type()==QEvent.Type.MouseButtonRelease and event.button()==Qt.MouseButton.LeftButton
@@ -184,9 +208,9 @@ class _HistoryLoader(QThread):
 
 class TodayHistoryPanel(QFrame):
     DEFAULT_WIDTH = 250
-    snapshot_requested = pyqtSignal(object,bool)
-    preview_requested = pyqtSignal(object)
-    shutdown_ready = pyqtSignal()
+    snapshot_requested = Signal(object,bool)
+    preview_requested = Signal(object)
+    shutdown_ready = Signal()
 
     def __init__(self,parent=None,directory=None):
         super().__init__(parent)
@@ -298,7 +322,7 @@ class TodayHistoryPanel(QFrame):
     def refresh(self,force=False):
         if self._closing:
             return
-        day=self.date_edit.date().toPyDate()
+        day=self.date_edit.date().toPython()
         path=self.directory/(day.strftime('%Y%m%d')+'.md')
         try:
             stat=path.stat()
@@ -320,7 +344,7 @@ class TodayHistoryPanel(QFrame):
         worker.wait()
         self._worker=None
         if not self._closing:
-            if worker.day!=self.date_edit.date().toPyDate():
+            if worker.day!=self.date_edit.date().toPython():
                 self._reload=True
             else:
                 self._update_records(worker.records,

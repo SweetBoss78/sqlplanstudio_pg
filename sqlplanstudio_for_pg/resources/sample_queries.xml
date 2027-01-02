@@ -545,12 +545,14 @@ WHERE   t1.nick_nm LIKE 'Air-%';]]></sql>
     <sql><![CDATA[SELECT  o.ord_no ,o.ord_dtm
 FROM    startdbpg.tr_ord_big o
 WHERE   TO_CHAR(o.ord_dtm, 'YYYYMMDD') = '20240101'
+ORDER BY o.ord_no
 ;]]></sql>
   </sample>
   <sample id="checker_bad_c01_2" name="BAD · [필수:성능]WHERE 절 컬럼 변형 · C01 — 회원 ID 조회" source_url="https://app.notion.com/p/404d0a5219e480ff898fec0836a71472">
     <sql><![CDATA[SELECT  m.mbr_id ,m.nick_nm
 FROM    startdbpg.ms_mbr_big m
 WHERE   LOWER(m.mbr_id) = 'm00001'
+ORDER BY m.mbr_id
 ;]]></sql>
   </sample>
   <sample id="checker_bad_c01_3" name="BAD · [필수:성능]WHERE 절 컬럼 변형 · C01 — 기준 시각 1시간 전부터 조회" source_url="https://app.notion.com/p/404d0a5219e480ff898fec0836a71472">
@@ -558,18 +560,21 @@ WHERE   LOWER(m.mbr_id) = 'm00001'
 FROM    startdbpg.tr_ord_big o
 WHERE   o.ord_dtm + INTERVAL '1 hour'
         >= TIMESTAMP '2025-01-25 11:00:00'
+ORDER BY o.ord_no
 ;]]></sql>
   </sample>
   <sample id="checker_bad_c02_1" name="BAD · [필수:성능]비교 자료형 불일치 · C02 — 리터럴 조건값의 자료형 불일치" source_url="https://app.notion.com/p/405d0a5219e4800991d7d96c2e3726e6">
     <sql><![CDATA[SELECT  o.ord_no
 FROM    startdbpg.tr_ord o
 WHERE   o.ord_no = 1001.00
+ORDER BY o.ord_no
 ;]]></sql>
   </sample>
   <sample id="checker_bad_c02_3" name="BAD · [필수:성능]비교 자료형 불일치 · C02 — VARCHAR 컬럼에 CHAR 조건값" source_url="https://app.notion.com/p/405d0a5219e4800991d7d96c2e3726e6">
     <sql><![CDATA[SELECT  o.ord_no ,o.ord_dtm
 FROM    startdbpg.tr_ord_big o
 WHERE   o.ord_ymd = '20240110'::CHAR(8)
+ORDER BY o.ord_no
 ;]]></sql>
   </sample>
   <sample id="checker_bad_c03_1" name="BAD · [필수:정합+성능]날짜 컬럼 자료형과 조건값 형식 불일치 · C03 — YYYYMMDD — VARCHAR(8) 컬럼" source_url="https://app.notion.com/p/406d0a5219e4819788e6e38c4f82854d">
@@ -584,6 +589,7 @@ AND     o.ord_ymd <  '2024-02-01'
 FROM    startdbpg.cm_base_dt d
 WHERE   TO_CHAR(d.base_dt, 'YYYYMMDD')
         BETWEEN '20240101' AND '20240131'
+ORDER BY d.base_dt
 ;]]></sql>
   </sample>
   <sample id="checker_bad_c03_3" name="BAD · [필수:정합+성능]날짜 컬럼 자료형과 조건값 형식 불일치 · C03 — TIMESTAMP — 날짜+시간 자료형" source_url="https://app.notion.com/p/406d0a5219e4819788e6e38c4f82854d">
@@ -592,6 +598,7 @@ WHERE   TO_CHAR(d.base_dt, 'YYYYMMDD')
 FROM    startdbpg.tr_ord_big o
 WHERE   TO_CHAR(o.ord_dtm, 'YYYYMM') = '202401'
 GROUP BY TO_CHAR(o.ord_dtm, 'YYYYMMDD')
+ORDER BY ord_ymd
 ;]]></sql>
   </sample>
   <sample id="checker_bad_c04_1" name="BAD · [필수:정합]날짜 검색 종료 경계 오류 · C04" source_url="https://app.notion.com/p/404d0a5219e480678f19e40d83cb3c7e">
@@ -629,6 +636,7 @@ ORDER BY t1.ord_no
         ,m.nick_nm
 FROM    startdbpg.ms_mbr_big m
 WHERE   m.nick_nm LIKE '%Air10%'
+ORDER BY m.mbr_id
 ;]]></sql>
   </sample>
   <sample id="checker_bad_c08_1" name="BAD · [권장:성능]CONCAT 함수로 생성한 LIKE 패턴 · C08" source_url="https://app.notion.com/p/405d0a5219e481c5875fce1857a3597e">
@@ -636,6 +644,7 @@ WHERE   m.nick_nm LIKE '%Air10%'
         ,m.nick_nm
 FROM    startdbpg.ms_mbr_big m
 WHERE   m.nick_nm LIKE CONCAT('Air10','%')
+ORDER BY m.mbr_id
 ;]]></sql>
   </sample>
   <sample id="checker_bad_c09_1" name="BAD · [권장:성능]부정 조건 사용 · C09" source_url="https://app.notion.com/p/407d0a5219e4819ca6c3fa5c79d42776">
@@ -645,7 +654,8 @@ FROM    startdbpg.tr_ord_big o
 WHERE   o.ord_st NOT IN ('PKUP')
 AND     o.ord_dtm >= '2025-01-01'
 AND     o.ord_dtm <  '2025-02-01'
-GROUP BY TO_CHAR(o.ord_dtm,'YYYY-MM-DD') ,o.ord_st;]]></sql>
+GROUP BY TO_CHAR(o.ord_dtm,'YYYY-MM-DD') ,o.ord_st
+ORDER BY TO_CHAR(o.ord_dtm,'YYYY-MM-DD') ,o.ord_st;]]></sql>
   </sample>
   <sample id="checker_bad_j01_1" name="BAD · [필수:성능]조인 키 컬럼 변형 · J01" source_url="https://app.notion.com/p/404d0a5219e480ba8ce9c010e621148d">
     <sql><![CDATA[SELECT  o.ord_no
@@ -656,6 +666,7 @@ FROM    startdbpg.tr_ord_big o
           ON COALESCE(o.ord_no,0) = COALESCE(d.ord_no,0)
 WHERE   o.ord_dtm >= '2024-01-01'
 AND     o.ord_dtm <  '2024-01-02'
+ORDER BY o.ord_no, d.ord_det_no
 ;]]></sql>
   </sample>
   <sample id="checker_bad_j02_1" name="BAD · [필수:정합+성능]자기 자신을 비교하는 조인 조건 · J02" source_url="https://app.notion.com/p/404d0a5219e480df8f8fea9b3793c5b5">
@@ -668,6 +679,7 @@ FROM    startdbpg.tr_ord_big o
         INNER JOIN startdbpg.ms_shop_big s
           ON   s.shop_id = s.shop_id
 WHERE   o.ord_no = 1001
+ORDER BY o.ord_no, s.shop_id
 ;]]></sql>
   </sample>
   <sample id="checker_bad_j03_1" name="BAD · [필수:정합+성능]복합키 조인 조건 누락 · J03" source_url="https://app.notion.com/p/404d0a5219e4805f84e8f9834cb73921">
@@ -693,6 +705,7 @@ FROM    startdbpg.ms_mbr_big t1
                 AND t2.ord_dtm <  '2025-01-26'
                 AND t1.mbr_id = 'M01658'
                 )
+ORDER BY t1.mbr_id, t2.ord_no
 ;]]></sql>
   </sample>
   <sample id="checker_bad_j05_1" name="BAD · [필수:정합]OUTER JOIN 참조집합 필터 위치 오류 · J05" source_url="https://app.notion.com/p/404d0a5219e480fd9d19cf706ae886c1">
@@ -704,6 +717,7 @@ WHERE   t1.mbr_id = 'M01658'
 AND     t2.ord_st = 'PKUP'
 AND     t2.ord_dtm >= '2025-01-25'
 AND     t2.ord_dtm <  '2025-01-26'
+ORDER BY t1.mbr_id, t2.ord_no
 ;]]></sql>
   </sample>
   <sample id="checker_bad_j06_1" name="BAD · [필수:정합]M:1:M 조인에 따른 집계 중복 · J06" source_url="https://app.notion.com/p/406d0a5219e481f08ea0fa29fd0f77ec">
@@ -735,12 +749,14 @@ AND     (
            (o.ord_dtm >= '2024-01-01' AND o.ord_dtm < '2024-01-02')
            OR (m.mbr_gd = 'PLAT' AND m.nick_nm LIKE 'Ice%')
         )
+ORDER BY o.ord_no
 ;]]></sql>
   </sample>
   <sample id="checker_bad_s01_1" name="BAD · [필수:성능]불필요한 SELECT * · S01" source_url="https://app.notion.com/p/404d0a5219e4803999f3d17939b240c5">
     <sql><![CDATA[SELECT  o.*
 FROM    startdbpg.tr_ord_big o
 WHERE   o.mbr_id = 'M00001'
+ORDER BY o.ord_no
 ;]]></sql>
   </sample>
   <sample id="checker_bad_s02_1" name="BAD · [필수:성능]MIN/MAX 대상 컬럼 변형 · S02" source_url="https://app.notion.com/p/404d0a5219e48054967bce898cdcfc60">
@@ -786,6 +802,7 @@ FROM    startdbpg.ms_shop_big s
           AND     o2.ord_dtm <  '2025-01-01'
           GROUP BY o2.shop_id
         ) b ON b.shop_id = s.shop_id
+ORDER BY s.shop_id
 ;]]></sql>
   </sample>
   <sample id="checker_bad_s05_2" name="BAD · [권장:성능]중복 집계 인라인 뷰 · S05 — WHERE 조건이 다른 인라인 뷰를 CASE로 통합" source_url="https://app.notion.com/p/404d0a5219e480fda844edd070b7cef4">
@@ -813,6 +830,7 @@ FROM    startdbpg.ms_shop_big s
           AND     o2.pay_tp = 'CASH'
           GROUP BY o2.shop_id
         ) b ON b.shop_id = s.shop_id
+ORDER BY s.shop_id
 ;]]></sql>
   </sample>
   <sample id="checker_bad_s06_1" name="BAD · [권장:성능]반복 집계를 위한 UNION ALL · S06" source_url="https://app.notion.com/p/404d0a5219e480dab9b1da8a1c2ee367">
@@ -838,6 +856,7 @@ SELECT  NULL::varchar AS shop_id
 FROM    startdbpg.tr_ord_big o3
 WHERE   o3.ord_dtm >= '2024-01-01'
 AND     o3.ord_dtm <  '2024-04-01'
+ORDER BY shop_id, mbr_id
 ;]]></sql>
   </sample>
   <sample id="checker_bad_s07_1" name="BAD · [권장:성능]대량 행에 CASE 반복 계산 · S07" source_url="https://app.notion.com/p/408d0a5219e4812a96e7d755341ea394">
@@ -864,6 +883,7 @@ AND     o.ord_dtm <  '2024-02-01'
          ) AS ord_amt
 FROM    startdbpg.ms_mbr_big m
 WHERE   m.mbr_id = 'M00007'
+ORDER BY m.mbr_id
 ;]]></sql>
   </sample>
   <sample id="checker_bad_q01_2" name="BAD · [필수:정합]다중행 반환 스칼라 서브쿼리 · Q01 — 다중행 반환 오류 사례" source_url="https://app.notion.com/p/404d0a5219e4804f8296d689363d7210">
@@ -877,6 +897,7 @@ WHERE   m.mbr_id = 'M00007'
          ) AS ord_amt
 FROM    startdbpg.ms_mbr_big m
 WHERE   m.mbr_id = 'M00051'
+ORDER BY m.mbr_id
 ;]]></sql>
   </sample>
   <sample id="checker_bad_q02_1" name="BAD · [권장:성능]동일 테이블 중복 스칼라 서브쿼리 · Q02" source_url="https://app.notion.com/p/404d0a5219e480ac9434fdb60cab551f">
@@ -905,6 +926,7 @@ AND     o.ord_no = (
           AND     x.ord_dtm >= '2024-01-01'
           AND     x.ord_dtm <  '2024-01-02'
         )
+ORDER BY o.ord_no
 ;]]></sql>
   </sample>
   <sample id="checker_bad_q04_1" name="BAD · [권장:성능]인라인 뷰의 검색 조건 누락 · Q04" source_url="https://app.notion.com/p/406d0a5219e481808611ef78e74026e8">

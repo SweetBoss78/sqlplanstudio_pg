@@ -1,9 +1,9 @@
 """SQL toolbar hierarchy without changing the other desktop applications."""
 
 from pathlib import Path
-from PyQt6.QtCore import QEvent, QObject, QSize, QTimer
-from PyQt6.QtGui import QColor, QIcon
-from PyQt6.QtWidgets import QSizePolicy,QToolButton
+from PySide6.QtCore import QEvent, QObject, QSize, QTimer
+from PySide6.QtGui import QColor, QIcon
+from PySide6.QtWidgets import QSizePolicy,QToolButton
 from common.ui_fonts import font_manager
 from common.ui_icons import svg_icon
 from common.ui_theme import on_theme_changed, theme_color, theme_rgba, themed_style

@@ -1,8 +1,8 @@
 """A local, undoable SQL draft shared by manual editing and checker rewrites."""
 
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QTextCursor, QTextFormat
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMessageBox, QSplitter, QTextEdit, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QTextCursor, QTextFormat
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSplitter, QStackedWidget, QTextEdit, QToolButton, QVBoxLayout, QWidget
 
 from common.ai_text import AITextError
 from common.sql_highlighter import SqlSyntaxHighlighter
@@ -20,9 +20,9 @@ from .icons import apply_button_icon
 
 
 class CheckerSqlWorkspace(QWidget):
-    changed = pyqtSignal()
-    diff_changed = pyqtSignal()
-    busy_changed = pyqtSignal(bool)
+    changed = Signal()
+    diff_changed = Signal()
+    busy_changed = Signal(bool)
 
     def __init__(self, original, snapshot_panel, profile, parent=None):
         super().__init__(parent)
@@ -83,7 +83,12 @@ class CheckerSqlWorkspace(QWidget):
         self.editor.setAccessibleName(tr('checker.workspace.working'))
         self.editor.setPlainText(original)
         self._highlighter = SqlSyntaxHighlighter(self.editor.document())
-        column.addWidget(self.editor, 1)
+        # The draft starts as a copy of the checked SQL. Keep it out of sight until
+        # it is rewritten or edited, so it is not mistaken for a rewritten SQL.
+        self.pages = QStackedWidget()
+        self.pages.addWidget(self._build_waiting_page())
+        self.pages.addWidget(self.editor)
+        column.addWidget(self.pages, 1)
         splitter.addWidget(working)
         splitter.setSizes([650, 650])
         layout.addWidget(splitter, 1)
@@ -98,6 +103,35 @@ class CheckerSqlWorkspace(QWidget):
         self.editor.document().contentsChange.connect(self._edited)
         on_theme_changed(self, self._highlight)
         self._refresh_undo()
+
+    def _build_waiting_page(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(24, 24, 24, 24)
+        layout.setSpacing(12)
+        layout.addStretch()
+        self.waiting_label = QLabel(tr('checker.workspace.waiting'))
+        self.waiting_label.setWordWrap(True)
+        self.waiting_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        themed_style(self.waiting_label, 'QLabel { color: @secondary@; }')
+        layout.addWidget(self.waiting_label)
+        self.manual_button = QPushButton(tr('checker.workspace.manual_edit'))
+        self.manual_button.clicked.connect(self._start_manual_edit)
+        layout.addWidget(self.manual_button, 0, Qt.AlignmentFlag.AlignHCenter)
+        layout.addStretch()
+        return page
+
+    def _start_manual_edit(self):
+        self._show_draft()
+        self.editor.setFocus()
+
+    def _show_draft(self):
+        self.pages.setCurrentWidget(self.editor)
+        self._refresh_undo()
+
+    @property
+    def draft_visible(self):
+        return self.pages.currentWidget() is self.editor
 
     @property
     def busy(self):
@@ -125,6 +159,9 @@ class CheckerSqlWorkspace(QWidget):
         return self.editor.toPlainText() != self.original
 
     def _refresh_undo(self, *_args):
+        for button in (self.undo, self.redo):
+            button.setVisible(self.draft_visible)
+        self.manual_button.setEnabled(not self.busy)
         self.undo.setEnabled(not self.busy and self.editor.document().isUndoAvailable())
         self.redo.setEnabled(not self.busy and self.editor.document().isRedoAvailable())
 
@@ -192,12 +229,12 @@ class CheckerSqlWorkspace(QWidget):
             return
         if worker.error or worker.result is None:
             self.busy_changed.emit(False)
-            QMessageBox.warning(self.window(), 'AI SQL Rewrite', worker.error or tr('ui.sql_check.no_explanation_was_returned_5e588a1f'))
+            QMessageBox.warning(self.window(), tr('ui.plan_input.ai_rewrite_db607362'), worker.error or tr('ui.sql_check.no_explanation_was_returned_5e588a1f'))
             return
         if (self.editor.toPlainText() != worker.source.full_sql
                 or self.editor.document().revision() != worker.revision):
             self.busy_changed.emit(False)
-            QMessageBox.warning(self.window(), 'AI SQL Rewrite',
+            QMessageBox.warning(self.window(), tr('ui.plan_input.ai_rewrite_db607362'),
                                 tr('ui.main_window.the_sql_changed_after_the_request_the_ai_result__0f9c0fe0'))
             return
         result = worker.result
@@ -208,6 +245,9 @@ class CheckerSqlWorkspace(QWidget):
             cursor.insertText(result.full_sql)
             cursor.endEditBlock()
             self.editor.setTextCursor(cursor)
+            self._show_draft()
+        elif not self.draft_visible:
+            self.waiting_label.setText(tr('checker.workspace.no_change'))
         self._feedback_text = result.explanation + ('\n' + '\n'.join('• ' + item for item in result.warnings)
                                                   if result.warnings else '')
         if result.item_results:
@@ -220,7 +260,8 @@ class CheckerSqlWorkspace(QWidget):
         if self.diff.changes:
             line = min(self.diff.changes[0][3], self.editor.blockCount() - 1)
             self.editor.setTextCursor(QTextCursor(self.editor.document().findBlockByNumber(line)))
-            self.editor.centerCursor()
+            # A page shown just now gets its size on the next event-loop turn.
+            QTimer.singleShot(0, self.editor.centerCursor)
         self.busy_changed.emit(False)
 
     def sql_for_apply(self):
@@ -230,5 +271,5 @@ class CheckerSqlWorkspace(QWidget):
         try:
             return _normalize_rewrite_boundary(text, self.original)
         except (AITextError, ValueError):
-            QMessageBox.warning(self.window(), 'AI SQL Checker', tr('rewrite.single_statement'))
+            QMessageBox.warning(self.window(), tr('ui.plan_input.ai_sql_check_0540c9be'), tr('rewrite.single_statement'))
             return None

@@ -65,6 +65,13 @@ def _difference(total: Number | None, children: Number | None) -> Number | None:
     return max(total - children, 0)
 
 
+def _never_ran(node: PlanNode, children: dict[int, list[PlanNode]]) -> bool:
+    """never executed 노드와, 그런 노드만 담은 컨테이너."""
+    if node.kind == NodeKind.OPERATION:
+        return node.never_executed
+    return bool(children[node.id]) and all(_never_ran(child, children) for child in children[node.id])
+
+
 def _tree(result: AnalysisResult) -> tuple[PlanNode, dict[int, list[PlanNode]]]:
     """파서의 부모 우선 순서를 검증하여 역순 계산이 안전하도록 한다."""
     seen: dict[int, PlanNode] = {}
@@ -95,6 +102,9 @@ def calculate_metrics(parsed: AnalysisResult) -> AnalysisResult:
     """복사본의 지표를 계산해 반환한다. 입력과 원시 파서 결과는 수정하지 않는다.
 
     같은 결과를 다시 전달해도 파생 값과 이 모듈의 경고를 재계산한다.
+    연산 지표는 원문의 위치를 그대로 따른다. CTE와 InitPlan은 부모에게 행을 넘기는
+    자식이 아니라 따로 실행되는 부분이므로 부모 값에서 빼지 않는다. 실행되지 않은
+    자식은 0으로 본다.
     버퍼 순위는 shared hit+read 기준이며 local/temp는 원시 값으로 보존한다.
     """
     result = deepcopy(parsed)
@@ -113,9 +123,13 @@ def calculate_metrics(parsed: AnalysisResult) -> AnalysisResult:
                 setattr(record, item.name, None)
                 warn("non_finite", msg('{p0}의 NaN/Infinity를 None으로 정리했습니다.', p0=item.name))
 
+    nodes_by_id = {node.id: node for node in result.nodes}
     for node in result.nodes:
         for name in _DERIVED:
             setattr(node, name, None)
+        parent = nodes_by_id.get(node.parent_id)
+        node.parallel_loops = parent is not None and node.kind == NodeKind.OPERATION and (
+            parent.op_name.startswith('Gather') or parent.parallel_loops)
         node.cum_end_ms = _multiply(node.actual_time_end_ms, node.loops)
         node.rows_x_loops = _multiply(node.actual_rows, node.loops)
         node.remove_filter_x_loops = _multiply(node.rows_removed_by_filter, node.loops)
@@ -141,22 +155,25 @@ def calculate_metrics(parsed: AnalysisResult) -> AnalysisResult:
     # 부모 우선 목록의 역순으로 중첩 컨테이너까지 처리한다.
     for node in reversed(result.nodes):
         direct = children[node.id]
-        child_ms = _sum_complete([child.cum_end_ms for child in direct])
-        child_buffers = _sum_complete([child.buffers_total for child in direct])
-        if node.kind != NodeKind.OPERATION and direct:
+        # 원문에 적힌 자리만 부모 아래인 CTE·InitPlan은 여기서 제외한다.
+        fed = [child for child in direct if not _never_ran(child, children)
+               and (node.kind != NodeKind.OPERATION or child.kind not in (NodeKind.CTE, NodeKind.INITPLAN))]
+        child_ms = _sum_complete([child.cum_end_ms for child in fed])
+        child_buffers = _sum_complete([child.buffers_total for child in fed])
+        if node.kind != NodeKind.OPERATION and fed:
             if node.cum_end_ms is None:
                 node.cum_end_ms = child_ms
             if node.buffers_total is None:
-                node.buffers_hit = _sum_complete([child.buffers_hit for child in direct])
-                node.buffers_read = _sum_complete([child.buffers_read for child in direct])
+                node.buffers_hit = _sum_complete([child.buffers_hit for child in fed])
+                node.buffers_read = _sum_complete([child.buffers_read for child in fed])
                 node.buffers_total = child_buffers
         node.exclusive_end_ms = _difference(node.cum_end_ms, child_ms)
         node.exclusive_buffers = _difference(node.buffers_total, child_buffers)
         node.exclusive_buffers_hit = _difference(
-            node.buffers_hit, _sum_complete([child.buffers_hit for child in direct]),
+            node.buffers_hit, _sum_complete([child.buffers_hit for child in fed]),
         )
         node.exclusive_buffers_read = _difference(
-            node.buffers_read, _sum_complete([child.buffers_read for child in direct]),
+            node.buffers_read, _sum_complete([child.buffers_read for child in fed]),
         )
         if ((node.cum_end_ms is not None and child_ms is not None and child_ms > node.cum_end_ms)
                 or (node.buffers_total is not None and child_buffers is not None and child_buffers > node.buffers_total)):

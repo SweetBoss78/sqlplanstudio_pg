@@ -1,6 +1,6 @@
 """Lightweight per-operation details buttons without creating a widget per row."""
-from PyQt6.QtCore import QEvent, QRect, QSize, Qt, pyqtSignal
-from PyQt6.QtWidgets import (QStyle, QStyledItemDelegate, QStyleOptionButton,
+from PySide6.QtCore import QEvent, QRect, QSize, Qt, Signal
+from PySide6.QtWidgets import (QStyle, QStyledItemDelegate, QStyleOptionButton,
                             QStyleOptionViewItem, QToolTip)
 
 from .code_tooltip import code_tooltip_html
@@ -9,7 +9,7 @@ from .plan_models import NODE_ID_ROLE
 
 
 class OperationDetailsDelegate(QStyledItemDelegate):
-    details_requested = pyqtSignal(object, object)
+    details_requested = Signal(object, object)
     BUTTON_WIDTH = 26
 
     def __init__(self, parent=None):

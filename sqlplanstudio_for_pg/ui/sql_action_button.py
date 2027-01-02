@@ -1,7 +1,7 @@
 """Consistent frames and content alignment for the SQL split buttons."""
-from PyQt6.QtCore import QRect,QRectF,Qt
-from PyQt6.QtGui import QColor,QIcon,QPainter,QPainterPath,QPen
-from PyQt6.QtWidgets import QStyle,QStyleOptionToolButton,QToolButton
+from PySide6.QtCore import QRect,QRectF,Qt
+from PySide6.QtGui import QColor,QIcon,QPainter,QPainterPath,QPen
+from PySide6.QtWidgets import QStyle,QStyleOptionToolButton,QToolButton
 
 from common.ui_theme import theme_color
 

@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 
-from PyQt6.QtWidgets import QDialog, QMessageBox
+from PySide6.QtWidgets import QDialog, QMessageBox
 
 from common.ai_rewrite_prompts import RewritePromptError, load_rewrite_prompts
 from ..services.sql_check_metadata import metadata_payload
@@ -32,7 +32,7 @@ def prepare_rewrite_context(main, profile, source, prompt):
         if workflow.exec() != QDialog.DialogCode.Accepted or main._closing:
             return None
         if main.sql_editor.toPlainText() != source.document_sql:
-            QMessageBox.warning(main, 'AI SQL Rewrite',
+            QMessageBox.warning(main, tr('ui.plan_input.ai_rewrite_db607362'),
                                 tr('ui.main_window.the_sql_changed_after_the_request_the_ai_result__0f9c0fe0'))
             return None
         context = {**(prompt.context or {}), 'metadata_report': workflow.metadata_report}
@@ -43,7 +43,7 @@ def prepare_rewrite_context(main, profile, source, prompt):
             try:
                 techniques = load_rewrite_prompts(main.sql_editor._rewrite_prompts_path)
             except RewritePromptError as error:
-                QMessageBox.warning(main, 'AI SQL Rewrite', str(error))
+                QMessageBox.warning(main, tr('ui.plan_input.ai_rewrite_db607362'), str(error))
                 return None
             context['technique_catalog'] = [
                 {'id': item.id, 'name': item.label, 'guidance': item.instructions}

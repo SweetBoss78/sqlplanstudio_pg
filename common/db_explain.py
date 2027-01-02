@@ -8,7 +8,7 @@ from common.db_profiles import PostgreSQLProfile
 
 def explain_execution_options(sql: str) -> dict[str,bool]:
     """Read effective EXPLAIN flags without rewriting user SQL or comments."""
-    from pglast import ast,parse_sql
+    from common.sql_parser import ast,parse_sql
     try:
         statements=parse_sql(sql)
     except Exception as error:

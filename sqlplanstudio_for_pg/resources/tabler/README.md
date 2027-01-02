@@ -1,4 +1,4 @@
-# Tabler Icons for SQL Plan Studio
+# Tabler Icons for Tuning Booster
 
 Local outline SVG subset from https://github.com/tabler/tabler-icons.
 Pinned to the same upstream commit as Activity Monitor; see sources.json.

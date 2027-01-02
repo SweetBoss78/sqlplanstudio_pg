@@ -1,10 +1,20 @@
 """Shared icon metrics for plan results and immutable history snapshots."""
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QHBoxLayout,QLabel,QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QHBoxLayout,QLabel,QWidget
 from common.ui_theme import theme_color,on_theme_changed,themed_style
 from common.ui_icons import TABLER_DIR,svg_icon
 from .icons import ICON_DIR
 from .i18n import tr
+
+
+def gap_notes(node):
+    """What to know when reading this step's own time, or an empty list."""
+    notes=[]
+    if node.op_name.startswith(('CTE Scan','Parallel CTE Scan')):
+        notes.append(tr('plan.gap.cte_scan'))
+    if node.parallel_loops:
+        notes.append(tr('plan.gap.parallel'))
+    return notes
 
 
 def raw_metric_tooltips(node):
@@ -17,6 +27,8 @@ def raw_metric_tooltips(node):
           '\nTime %: '+(number(node.exclusive_share*100,1)+'%' if node.exclusive_share is not None else '—'))
     if milliseconds is None:
         time = 'Op.Time: ' + tr('explain.settings.not_measured')
+    else:
+        time = '\n'.join([time,*gap_notes(node)])
     buffers=('Op.Buffers: '+number(node.exclusive_buffers)+
              '\nHit: '+number(node.exclusive_buffers_hit)+' · Read: '+number(node.exclusive_buffers_read)+
              '\nBuffers %: '+(number(node.exclusive_buffers_share*100,1)+'%' if node.exclusive_buffers_share is not None else '—'))

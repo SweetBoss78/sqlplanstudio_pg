@@ -2,8 +2,8 @@
 
 from html import escape
 
-from PyQt6.QtCore import QObject
-from PyQt6.QtGui import QTextBlockFormat, QTextCursor
+from PySide6.QtCore import QObject
+from PySide6.QtGui import QTextBlockFormat, QTextCursor
 from common.ui_fonts import font_for_role, font_manager, font_css, set_font_role
 
 

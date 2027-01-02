@@ -2,9 +2,9 @@
 
 from copy import deepcopy
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont, QFontDatabase
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont, QFontDatabase
+from PySide6.QtWidgets import (
     QDialog, QDoubleSpinBox, QFontComboBox, QFormLayout, QLabel, QPlainTextEdit,
     QScrollArea, QTabWidget, QVBoxLayout, QWidget,
 )
@@ -51,7 +51,7 @@ class FontSettingsDialog(QDialog):
             preview.setReadOnly(True)
             preview.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
             preview.setMinimumHeight(135)
-            preview.setPlainText('SQL Plan Studio 0123456789\nSELECT customer_id FROM orders;\n한국어: 주문 조회  日本語: 注文検索  中文: 订单查询')
+            preview.setPlainText('Tuning Booster 0123456789\nSELECT customer_id FROM orders;\n한국어: 주문 조회  日本語: 注文検索  中文: 订单查询')
             set_font_role(preview, 'preserve')
             self.previews[group] = preview
             form.addRow(tr('fonts.preview'), preview)

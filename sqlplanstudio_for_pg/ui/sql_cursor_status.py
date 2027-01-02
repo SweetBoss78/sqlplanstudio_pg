@@ -2,8 +2,8 @@
 
 from bisect import bisect_right
 
-from PyQt6.QtGui import QTextCursor
-from PyQt6.QtWidgets import QLabel
+from PySide6.QtGui import QTextCursor
+from PySide6.QtWidgets import QLabel
 
 
 class SqlCursorPositionLabel(QLabel):

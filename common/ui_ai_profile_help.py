@@ -1,8 +1,8 @@
 """Installation, credentials and model guidance for AI profile settings."""
 from html import escape
 
-from PyQt6.QtCore import QEvent, Qt
-from PyQt6.QtWidgets import QFormLayout, QGridLayout, QGroupBox, QLabel, QVBoxLayout, QWidget
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtWidgets import QFormLayout, QGridLayout, QGroupBox, QLabel, QVBoxLayout, QWidget
 
 from .ai_model_catalog import MODEL_CATALOG_UPDATED
 from .i18n import tr
@@ -66,6 +66,7 @@ class AIProfileHelp(QWidget):
             ('DeepSeek', 'https://platform.deepseek.com/api_keys'),
             ('Anthropic (Claude)', 'https://platform.claude.com/settings/keys'),
             ('Google (Gemini)', 'https://aistudio.google.com/apikey'),
+            ('OpenRouter', 'https://openrouter.ai/settings/keys'),
             ('Jev (TypeSafe)', 'https://console.typesafe.ai/'),
         ):
             form.addRow(self._link_title(title), _link(tr('ai.settings.guide.open_key_page'), url))

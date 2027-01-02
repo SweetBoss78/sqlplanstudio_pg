@@ -43,7 +43,7 @@ def detail_html(item, group, verdict, choices, context=''):
         background = theme_color('selection') if active else theme_color('panel')
         rows.append('<tr><td bgcolor="' + background + '"><b>' + escape(label)
                     + '</b></td><td bgcolor="' + background + '">' + paragraph(option['description']) + '</td></tr>')
-    parts.append(section(tr('checker.criteria'), '<table width="100%" cellspacing="2" cellpadding="8">' + ''.join(rows) + '</table>'))
+    parts.append(section(tr('checker.criteria' if verdict else 'ui.checklist_table.review_criteria_8eeb0bbb'), '<table width="100%" cellspacing="2" cellpadding="8">' + ''.join(rows) + '</table>'))
     if not item.get('auto_check', True):
         parts.append(section(tr('ui.checklist_table.exclusion_reason_d77af76c'), '<p>' + paragraph(item['skip_reason']) + '</p>'))
     if context:

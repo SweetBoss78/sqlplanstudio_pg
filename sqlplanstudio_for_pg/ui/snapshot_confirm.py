@@ -1,7 +1,7 @@
 """Confirm recorded snapshots or pair an editable SQL with a pasted plan."""
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QSplitter, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QSplitter, QVBoxLayout, QWidget
 
 from common.sql_highlighter import SqlSyntaxHighlighter
 from common.ui_fonts import set_font_role

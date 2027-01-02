@@ -2,9 +2,11 @@
 
 import weakref
 
-from PyQt6.QtCore import QEvent, QObject, QTimer, Qt
-from PyQt6.QtGui import QFontMetrics
-from PyQt6.QtWidgets import QLabel
+from PySide6.QtCore import QEvent, QObject, QTimer, Qt
+from PySide6.QtGui import QFontMetrics
+from PySide6.QtWidgets import QLabel
+
+from .ui_app_filters import install_app_filter
 
 
 def is_tooltip(widget):
@@ -17,7 +19,7 @@ class TooltipSizer(QObject):
         self.app, self.font = app, font
         self._pending = weakref.WeakSet()
         self._fitting = False
-        app.installEventFilter(self)
+        install_app_filter(app, self)
 
     def eventFilter(self, watched, event):
         if event.type() == QEvent.Type.ToolTip:

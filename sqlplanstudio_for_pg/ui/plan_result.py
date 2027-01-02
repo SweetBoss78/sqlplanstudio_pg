@@ -2,12 +2,12 @@
 
 from .i18n import tr, action as ui_action
 
-from PyQt6.QtCore import QItemSelectionModel, QModelIndex, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QTextCursor, QTextFormat
+from PySide6.QtCore import QItemSelectionModel, QModelIndex, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QTextCursor, QTextFormat
 from .plan_coverage_text import set_coverage_text
 from common.ui_theme import theme_color
 from common.ui_fonts import apply_code_font, font_manager, set_font_role
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QHeaderView, QHBoxLayout, QLabel, QMenu, QPushButton,
     QSplitter, QStackedWidget, QTableView, QTextEdit, QTreeView, QVBoxLayout, QWidget,
 )
@@ -18,6 +18,7 @@ from common.ui_view_selector import ViewSelector
 from .object_lookup_controls import ObjectLookupControls
 from .plan_metrics import PlanMetricsSummary,raw_metric_tooltips
 from .plan_input import LineNumberEditor
+from .plan_graph import PlanGraph
 from .plan_models import COLUMNS, NODE_ID_ROLE, OPERATION_COLUMN, PlanTreeModel, display_value
 from .top_operations import TOP_COLUMNS, TOP_OPERATION_COLUMN, TOP_TIME_COLUMN, RatioBarDelegate, TopOperationsModel
 from .plan_operation_details import OperationDetailsDelegate, show_operation_details
@@ -27,7 +28,7 @@ OPERATION_AUTO_MAX_WIDTH = 400
 
 
 class PlanResult(QWidget):
-    operation_double_clicked = pyqtSignal(str)
+    operation_double_clicked = Signal(str)
 
     def __init__(self, raw_plan: LineNumberEditor, parent=None) -> None:
         super().__init__(parent)
@@ -114,6 +115,12 @@ class PlanResult(QWidget):
         self.top_table.horizontalHeader().setStyleSheet("QHeaderView::section { padding: 7px 2px; }")
         self.views.addWidget(self.raw_plan)
         self.views.addWidget(tree_page)
+        self.graph = PlanGraph()
+        self.graph.node_selected.connect(self.select_node)
+        self.graph.node_activated.connect(self.operation_double_clicked)
+        self.graph.menu_requested.connect(
+            lambda node_id, popup: self._show_node_menu(self.model.index_for_node(node_id), popup))
+        self.views.addWidget(self.graph)
         self.views.setCurrentIndex(0)
         top_page = QWidget()
         top_page.setMinimumWidth(200)
@@ -130,11 +137,12 @@ class PlanResult(QWidget):
         controls.setContentsMargins(0, 0, 0, 0)
         controls.setSpacing(4)
         self.view_switch = ViewSelector(tr('ui.plan_result.raw_da433cd4'),
-                                        tr('ui.plan_result.parsed_ca262ffe'))
+                                        tr('ui.plan_result.parsed_ca262ffe'), tr('plan.graph.title'))
+        self.view_switch.buttons[2].setToolTip(tr('plan.graph.hint_more'))
         self.view_switch.setAccessibleName(tr('ui.plan_result.execution_plan_view_raw_parsed_29d8bed4'))
         self.view_switch.setToolTip(tr('ui.plan_result.left_raw_right_parsed_2d28ddae'))
-        self.view_switch.toggled.connect(lambda checked: self.views.setCurrentIndex(1 if checked else 0))
-        self.views.currentChanged.connect(lambda index: self.view_switch.setChecked(index == 1))
+        self.view_switch.selected.connect(self.views.setCurrentIndex)
+        self.views.currentChanged.connect(self.view_switch.setCurrentIndex)
         controls.addWidget(self.view_switch)
         self.object_controls=ObjectLookupControls(show_list=True)
         self.object_input=self.object_controls.input
@@ -168,15 +176,18 @@ class PlanResult(QWidget):
             show_operation_details(node, position, self.tree.viewport())
 
     def _show_parsed_menu(self, position):
-        index = self.tree.indexAt(position)
+        self._show_node_menu(self.tree.indexAt(position), self.tree.viewport().mapToGlobal(position))
+
+    def _show_node_menu(self, index, popup):
         node = self.model.node_for_index(index)
-        popup = self.tree.viewport().mapToGlobal(position)
-        menu = QMenu(self.tree)
+        in_tree = self.views.currentWidget() is not self.graph
+        viewport = self.tree.viewport() if in_tree else self.graph.view.viewport()
+        menu = QMenu(self.tree if in_tree else self.graph)
         menu.setToolTipsVisible(True)
         if node is not None:
             self.tree.setCurrentIndex(index)
             details = menu.addAction(tr('plan.operation_details'))
-            details.triggered.connect(lambda: show_operation_details(node, popup, self.tree.viewport()))
+            details.triggered.connect(lambda: show_operation_details(node, popup, viewport))
             copy = menu.addAction(tr('plan.copy_operation'))
             copy.triggered.connect(lambda: QApplication.clipboard().setText(node.raw_text))
             # Bitmap Index Scan identifies its table through the Bitmap Heap Scan.
@@ -188,10 +199,11 @@ class PlanResult(QWidget):
                 parent = parent.parent()
             self.raw_plan.add_object_actions(menu, identifier or '', popup)
         self.raw_plan.add_snapshot_registration_actions(menu)
-        if menu.actions():
-            menu.addSeparator()
-        menu.addAction(ui_action('action.expand_all'), self.tree.expandAll)
-        menu.addAction(ui_action('action.collapse_all'), self.tree.collapseAll)
+        if in_tree:
+            if menu.actions():
+                menu.addSeparator()
+            menu.addAction(ui_action('action.expand_all'), self.tree.expandAll)
+            menu.addAction(ui_action('action.collapse_all'), self.tree.collapseAll)
         try:
             menu.exec(popup)
         finally:
@@ -206,6 +218,7 @@ class PlanResult(QWidget):
         self._result = None
         self._line_owners.clear()
         self.model.set_result(None)
+        self.graph.set_result(None)
         self.top_model.set_result(None)
         self.tree.clearSelection()
         self.raw_plan.setExtraSelections([])
@@ -267,6 +280,7 @@ class PlanResult(QWidget):
         self._syncing = True
         self._coverage_positions = set_coverage_text(self.raw_plan, result)
         self.model.set_result(result)
+        self.graph.set_result(result)
         self.top_model.set_result(result)
         self._fit_result_columns()
         self._line_owners = {line: node.id for node in result.nodes for line in node.source_line_numbers}
@@ -365,6 +379,7 @@ class PlanResult(QWidget):
                 self.top_table.scrollTo(top_index)
             else:
                 self.top_table.selectionModel().clear()
+            self.graph.select(node.id if node is not None else None)
             selections = []
             self.raw_plan.set_selected_operation_lines(
                 node.source_line_numbers if node is not None else ())

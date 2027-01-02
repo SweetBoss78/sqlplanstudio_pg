@@ -145,7 +145,7 @@ def _normalize_rewrite_boundary(sql: str, original: str) -> str:
         sql += '\n;'
     return sql
 
-_CHANGE_COMMENT_INSTRUCTIONS = """변경 주석은 실제 수정한 각 연속된 SQL 줄 구간에만 붙이세요.
+CHANGE_COMMENT_INSTRUCTIONS = """변경 주석은 실제 수정한 각 연속된 SQL 줄 구간에만 붙이세요.
 1. SQL 한 줄만 변경한 경우: 변경한 SQL과 같은 줄의 가장 오른쪽 끝에 공백을 두고 '-- > 변경 설명'을 붙이세요.
 다음 줄에 독립된 주석으로 쓰지 마세요. 한 줄 변경에는 '(시작)'·'(끝)' 쌍을 넣지 마세요.
 예:
@@ -181,7 +181,7 @@ sql은 요청 범위의 변경 SQL, explanation은 짧은 한국어 변경 요�
 변경 대상과 무관한 조건·조인 키·상수·AND/OR·괄호·정렬·페이징은 그대로 보존하세요.
 동일한 ON/WHERE 줄 안에서도 요청한 표현식만 바꾸고 나머지 조건을 생략하지 마세요.
 warnings는 성능 등 결과 동일성과 무관한 참고 사항만 담은 한국어 문자열 배열입니다. 없으면 []를 반환하세요.
-""" + _CHANGE_COMMENT_INSTRUCTIONS
+""" + CHANGE_COMMENT_INSTRUCTIONS
 
 
 _CHECKER_OUTPUT_INSTRUCTIONS = """응답은 sql, explanation, warnings 필드를 가진 JSON으로 반환하세요.
@@ -190,7 +190,7 @@ sql에는 대상 SQL 한 개의 전체 변경 SQL을, explanation에는 짧은 �
 동일한 ON/WHERE 줄에서도 변경할 필요가 없는 다른 조건은 생략하지 마세요.
 warnings는 결과 차이 가능성과 중요한 전제를 설명하는 한국어 문자열 배열이며,
 구체적인 경고가 없으면 빈 배열 []로 반환하세요.
-""" + _CHANGE_COMMENT_INSTRUCTIONS
+""" + CHANGE_COMMENT_INSTRUCTIONS
 
 
 def rewrite_sql(profile: AIProfile, source: SqlRewriteSource, prompt: RewritePrompt, *, deep: bool = False, cancellation=None, connection_ready=None) -> SqlRewriteResult:

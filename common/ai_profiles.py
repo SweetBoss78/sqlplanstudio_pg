@@ -11,7 +11,7 @@ SUPPORTED_PROVIDERS = ('GPT', 'DEEPSEEK', 'CLAUDE', 'GEMINI')
 from .ai_model_catalog import (
     FAST_MODELS, DEEP_MODELS, CHOICE_MODELS, DEEPSEEK_MODELS,
     CLAUDE_FAST_MODELS, CLAUDE_DEEP_MODELS, GEMINI_FAST_MODELS, GEMINI_DEEP_MODELS,
-    models_for_provider,
+    models_for_provider, CLI_NAMES,
 )
 from .i18n import tr, msg
 
@@ -38,12 +38,17 @@ class AIProfile:
     cli_executable: str = ''
     cli_fast_model: str = ''
     cli_deep_model: str = ''
+    cli_api_key: str = field(default='', repr=False)  # OpenRouter
 
     def validate(self, *, allow_missing_secrets=False) -> None:
-        if self.execution_mode not in ('api', 'cli') or self.cli_tool not in ('codex', 'claude'):
+        if self.execution_mode not in ('api', 'cli') or self.cli_tool not in CLI_NAMES:
             raise AIProfileStoreError(tr('ai.settings.invalid_execution', fallback='Select API or CLI and a supported CLI tool.'))
         if not isinstance(self.cli_executable, str) or any(ord(c) < 32 for c in self.cli_executable):
             raise AIProfileStoreError(tr('ai.settings.invalid_path', fallback='Enter a valid executable path.'))
+        if (not isinstance(self.cli_api_key, str) or any(c.isspace() or ord(c) < 32 for c in self.cli_api_key)
+                or (not self.cli_api_key and not allow_missing_secrets
+                    and self.execution_mode == 'cli' and self.cli_tool == 'openrouter')):
+            raise AIProfileStoreError(tr('ai.settings.invalid_openrouter_key'))
         for name in ("id", "name"):
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip() or any(ord(c) < 32 for c in value):
@@ -96,7 +101,7 @@ class AIProfileStore(SecureProfileStore):
     def __init__(self, path: Path, *, credentials=None, migrate_on_load=True) -> None:
         super().__init__(path, label="AI API", error_type=AIProfileStoreError,
                          temporary_prefix=".ai_profiles-",
-                         secret_fields=('fast_api_key', 'deep_api_key', 'choice_api_key'),
+                         secret_fields=('fast_api_key', 'deep_api_key', 'choice_api_key', 'cli_api_key'),
                          namespace='DBForge/Profiles/AI', credentials=credentials,
                          migrate_on_load=migrate_on_load)
 

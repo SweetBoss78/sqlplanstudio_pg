@@ -1,6 +1,6 @@
 """Model suggestions with exact IDs and lossless custom text editing."""
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QComboBox
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QComboBox
 from .i18n import tr
 
 

@@ -1,6 +1,6 @@
 """Unified metadata/performance workspace bound to one resolved DB object."""
-from PyQt6.QtCore import Qt,QTimer,pyqtSignal
-from PyQt6.QtWidgets import QDialog,QHBoxLayout,QLabel,QTabWidget,QVBoxLayout,QWidget
+from PySide6.QtCore import Qt,QTimer,Signal
+from PySide6.QtWidgets import QDialog,QHBoxLayout,QLabel,QTabWidget,QVBoxLayout,QWidget
 
 from common.ui_fonts import set_font_role
 from common.ui_panels import panel_header,pill_label
@@ -12,8 +12,8 @@ from .stat_usage import StatUsagePanel
 
 
 class TableAnalysisDialog(QDialog):
-    reference_info_requested=pyqtSignal(str)
-    shutdown_ready=pyqtSignal()
+    reference_info_requested=Signal(str)
+    shutdown_ready=Signal()
 
     def __init__(self,profile,info,parent=None,*,initial_tab='basic',snapshot=None):
         super().__init__(parent)

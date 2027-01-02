@@ -2,8 +2,8 @@
 
 from common.i18n import tr, action as ui_action
 
-from PyQt6.QtCore import QElapsedTimer, QThread, QTimer, Qt
-from PyQt6.QtWidgets import QApplication, QDialog, QLabel, QProgressBar, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtCore import QElapsedTimer, QThread, QTimer, Qt
+from PySide6.QtWidgets import QApplication, QDialog, QLabel, QProgressBar, QPushButton, QVBoxLayout, QWidget
 from .ui_theme import themed_style
 
 

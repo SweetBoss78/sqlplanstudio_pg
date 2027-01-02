@@ -1,7 +1,7 @@
 """Application-modal, worker-bound feedback for index metadata collection."""
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QDialog, QLabel, QProgressBar, QVBoxLayout
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QDialog, QLabel, QProgressBar, QVBoxLayout
 
 from .i18n import tr
 

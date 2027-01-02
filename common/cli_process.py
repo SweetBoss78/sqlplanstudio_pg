@@ -1,4 +1,5 @@
 """Bounded, cancellable CLI processes; no shell command string construction."""
+from contextlib import contextmanager
 import ctypes
 import os
 from pathlib import Path
@@ -14,6 +15,7 @@ class CLIProcessError(ValueError):
 
 
 def resolve_cli(tool, configured=''):
+    if tool == 'openrouter':tool = 'claude'
     if tool not in ('codex', 'claude'):
         raise CLIProcessError('launcher')
     if configured:
@@ -86,12 +88,28 @@ class _ProcessJob:
             self.handle = None
 
 
-def run_cli(argv, *, cwd, cancellation, timeout=20, input_text='', max_bytes=1024*1024):
+@contextmanager
+def cli_folder(prefix):
+    """Temporary folder for one CLI run; a stopped CLI may hold its files a moment longer."""
+    folder = tempfile.mkdtemp(prefix=prefix)
+    try:
+        yield folder
+    finally:
+        deadline = time.monotonic()+5
+        while os.path.isdir(folder):
+            shutil.rmtree(folder, ignore_errors=True)
+            if time.monotonic()>=deadline:break
+            time.sleep(.05)
+
+
+def run_cli(argv, *, cwd, cancellation, timeout=20, input_text='', max_bytes=1024*1024,
+            environment=None):
     if cancellation.is_set():raise CLIProcessError('cancelled')
-    environment = dict(os.environ)
-    environment.update(NO_COLOR='1', CI='1')
-    # Inherit CLI authentication, but never inject any application's API keys.
-    with tempfile.TemporaryDirectory(prefix='sqlstudio-cli-output-') as temporary:
+    # Inherit CLI authentication. Only an OpenRouter profile passes its own address and key.
+    changes = {'NO_COLOR': '1', 'CI': '1', **(environment or {})}
+    environment = {**os.environ, **changes}
+    for name in [name for name, value in changes.items() if value is None]:del environment[name]
+    with cli_folder('sqlstudio-cli-output-') as temporary:
         out_path, err_path = Path(temporary)/'stdout', Path(temporary)/'stderr'
         in_path = Path(temporary)/'stdin'
         in_path.write_bytes(input_text.encode('utf-8'))

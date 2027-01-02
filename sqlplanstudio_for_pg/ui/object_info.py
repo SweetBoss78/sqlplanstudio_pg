@@ -4,11 +4,11 @@ from .i18n import tr, action as ui_action
 
 from datetime import datetime
 
-from PyQt6.QtCore import QEvent, QThread, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QTextCursor, QTextDocument
+from PySide6.QtCore import QEvent, QThread, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QTextCursor, QTextDocument
 from common.ui_fonts import apply_code_font
 from common.ui_theme import theme_color, themed_style, on_theme_changed
-from PyQt6.QtWidgets import QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QTabBar, QTableWidget, QTabWidget, QTextEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QTabBar, QTableWidget, QTabWidget, QTextEdit, QVBoxLayout, QWidget
 
 from common.db_objects import DBObject, ObjectInfo, fetch_object_info, lookup_objects
 from common.db_profiles import PostgreSQLProfile
@@ -80,7 +80,7 @@ def _md_cell(value: str) -> str:
 
 
 class ObjectInfoPanel(QWidget):
-    reference_info_requested = pyqtSignal(str)
+    reference_info_requested = Signal(str)
 
     def __init__(self, info: ObjectInfo, parent=None) -> None:
         super().__init__(parent)
@@ -241,7 +241,7 @@ class ObjectInfoPanel(QWidget):
 
 class ObjectInfoDialog(QDialog):
     """Compatibility host for standalone metadata previews."""
-    reference_info_requested=pyqtSignal(str)
+    reference_info_requested=Signal(str)
 
     def __init__(self,info,parent=None):
         super().__init__(parent)

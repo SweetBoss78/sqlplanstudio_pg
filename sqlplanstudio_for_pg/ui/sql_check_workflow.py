@@ -4,8 +4,8 @@ from .i18n import tr, action as ui_action
 import json
 from html import escape
 
-from PyQt6.QtCore import QThread, QTimer, Qt
-from PyQt6.QtWidgets import (QDialog, QHBoxLayout, QInputDialog, QLabel, QLayout,
+from PySide6.QtCore import QThread, QTimer, Qt
+from PySide6.QtWidgets import (QDialog, QHBoxLayout, QInputDialog, QLabel, QLayout,
                              QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget)
 
 from common.db_objects import parse_object_identifier
@@ -58,7 +58,7 @@ class SqlCheckWorkflow(QDialog):
         self._table = ""
         self._metadata_ready = False
         self._metadata_tables_text = None
-        self.setWindowTitle('AI SQL Checker')
+        self.setWindowTitle(tr('ui.plan_input.ai_sql_check_0540c9be'))
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 18, 24, 14)
         layout.setSpacing(10)
@@ -212,7 +212,7 @@ class SqlCheckWorkflow(QDialog):
         if not self._ensure_check_method():
             return
         if self.db_profile is None:
-            QMessageBox.information(self, 'AI SQL Checker', tr('ui.sql_check_workflow.no_db_profile_is_selected_cancel_and_select_a_db_b258d332'))
+            QMessageBox.information(self, tr('ui.plan_input.ai_sql_check_0540c9be'), tr('ui.sql_check_workflow.no_db_profile_is_selected_cancel_and_select_a_db_b258d332'))
             return
         if self._metadata_ready and self.tables.toPlainText() == self._metadata_tables_text:
             self._check()
@@ -277,15 +277,15 @@ class SqlCheckWorkflow(QDialog):
         if self._worker is not None:
             return
         if self.db_profile is None:
-            QMessageBox.information(self, "AI SQL Checker", tr('ui.sql_check_workflow.no_db_profile_is_selected_cancel_and_select_a_db_b258d332'))
+            QMessageBox.information(self, tr('ui.plan_input.ai_sql_check_0540c9be'), tr('ui.sql_check_workflow.no_db_profile_is_selected_cancel_and_select_a_db_b258d332'))
             return
         try:
             tables = normalize_tables([line.strip() for line in self.tables.toPlainText().splitlines() if line.strip()])
         except ValueError as error:
-            QMessageBox.warning(self, "AI SQL Checker", str(error))
+            QMessageBox.warning(self, tr('ui.plan_input.ai_sql_check_0540c9be'), str(error))
             return
         if not tables:
-            QMessageBox.information(self, "AI SQL Checker", tr('ui.sql_check_workflow.enter_tables_to_look_up_or_check_sql_only_f582ba75'))
+            QMessageBox.information(self, tr('ui.plan_input.ai_sql_check_0540c9be'), tr('ui.sql_check_workflow.enter_tables_to_look_up_or_check_sql_only_f582ba75'))
             return
         self._pending, self._documents, self._seen = list(tables), [], set()
         self._metadata_ready = False

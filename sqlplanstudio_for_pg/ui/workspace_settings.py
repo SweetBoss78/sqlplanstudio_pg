@@ -1,6 +1,6 @@
 """Single vertical settings menu backed by the existing actions and submenus."""
-from PyQt6.QtCore import QSize,Qt
-from PyQt6.QtWidgets import QMenu,QToolButton
+from PySide6.QtCore import QSize,Qt
+from PySide6.QtWidgets import QMenu,QToolButton
 
 from common.ui_icons import tabler_icon
 from common.ui_theme import on_theme_changed,theme_manager,themed_style

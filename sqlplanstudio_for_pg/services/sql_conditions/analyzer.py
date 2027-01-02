@@ -1,4 +1,4 @@
-"""pglast 기반 SQL 구문 분석: 블록·별칭·CTE·서브쿼리 이름 공간, 테이블/컬럼 해석, 조인 관측, 컬럼 사용 목적.
+"""SQL 구문 분석: 블록·별칭·CTE·서브쿼리 이름 공간, 테이블/컬럼 해석, 조인 관측, 컬럼 사용 목적.
 
 원칙(SQL 수집 및 분석 정책):
 - 원문을 바꾸지 않는다. 위치는 UTF-8 byte [start, end).
@@ -15,14 +15,12 @@ from dataclasses import dataclass, field
 from common.i18n import msg
 from typing import Any, NamedTuple, Protocol
 
-from pglast import ast, enums, parse_sql
-from pglast.parser import ParseError
+from common.sql_parser import ParseError, ast, enums, parse_sql
 
 from .conditions import DIRECT, SEALED, Condition, ConditionRecorder, Scope, Source, cte_is_inlined, output_reach
 from .positions import ByteOffsets, MappedOffsets, name_chain_end
 from .rewrite import repair_typed_literals
 
-PARSER_ID = "pglast"
 MAX_SQL_BYTES = 32 * 1024 * 1024
 MAX_VISITS = 200_000
 MAX_DEPTH = 64
@@ -38,16 +36,8 @@ _JOIN_TYPES = {enums.JoinType.JOIN_INNER: "inner", enums.JoinType.JOIN_LEFT: "le
 
 
 def returning_items(stmt) -> tuple:
-    """RETURNING 식 목록. pglast 8(PG18 문법)은 returningClause.exprs, 이전 판은 returningList."""
-    clause = getattr(stmt, "returningClause", None)
-    if clause is not None:
-        return tuple(getattr(clause, "exprs", None) or ())
-    return tuple(getattr(stmt, "returningList", None) or ())
-
-
-def parser_version() -> str:
-    import pglast
-    return f"pglast-{pglast.__version__}"
+    """RETURNING 식 목록."""
+    return stmt.returningClause.exprs or () if stmt.returningClause is not None else ()
 
 
 # ── 이름 해석 인터페이스 ─────────────────────────────────

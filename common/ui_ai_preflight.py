@@ -1,6 +1,6 @@
 """UI feedback before starting AI workers or displaying progress."""
 
-from PyQt6.QtWidgets import QMessageBox
+from PySide6.QtWidgets import QMessageBox
 
 from .ai_preflight import require_ai_mode
 from .ai_text import AITextError

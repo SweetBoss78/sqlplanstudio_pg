@@ -5,9 +5,9 @@ import json
 import re
 from .ui_settings import read_ui_settings, update_ui_settings
 
-from PyQt6.QtCore import QObject, QTemporaryDir, pyqtSignal, pyqtSlot
-from PyQt6.QtGui import QColor, QPalette
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtCore import QObject, QTemporaryDir, Signal, Slot
+from PySide6.QtGui import QColor, QPalette
+from PySide6.QtWidgets import QApplication
 
 
 RESOURCES_DIR = Path(__file__).resolve().parent / "resources"
@@ -160,7 +160,7 @@ class _ThemeBinding(QObject):
         self.callback = callback
         _manager.changed.connect(self.refresh)
 
-    @pyqtSlot()
+    @Slot()
     def refresh(self):
         self.callback()
 
@@ -247,7 +247,7 @@ DEFAULT_THEME = 'sweet_orange'
 
 
 class ThemeManager(QObject):
-    changed = pyqtSignal()
+    changed = Signal()
 
     def __init__(self, app, settings_path, *, style_extensions=()):
         super().__init__(app)

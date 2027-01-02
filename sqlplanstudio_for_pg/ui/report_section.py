@@ -1,21 +1,41 @@
 """A compact collapsible section in the continuous report editor."""
 
-from PyQt6.QtCore import Qt,pyqtSignal
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QToolButton, QVBoxLayout, QWidget
+from math import ceil
+
+from PySide6.QtCore import Qt,Signal
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 from common.ui_panels import PANEL_HEADER_HEIGHT
 from common.ui_theme import themed_style
 
 
+def fit_height(editor, minimum, maximum):
+    """Make a rich text editor as tall as its content, within limits."""
+    def fit(*_):
+        margins = editor.contentsMargins()
+        content = editor.document().documentLayout().documentSize().height()
+        editor.setFixedHeight(max(minimum, min(maximum, ceil(content) + margins.top() + margins.bottom() + 8)))
+    editor.document().documentLayout().documentSizeChanged.connect(fit)
+    fit()
+
+
 class ReportSectionShortcut(QToolButton):
-    double_clicked=pyqtSignal()
+    double_clicked=Signal()
 
     def __init__(self,text,tooltip,parent=None):
         super().__init__(parent)
         self.setText(text)
         self.setToolTip(tooltip)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        themed_style(self,'QToolButton {background:transparent;color:@text@;border:none;padding:4px 8px;font-weight:600;} '
-            'QToolButton:hover {background:@hover@;color:@accent@;}')
+        themed_style(self,'QToolButton {background:transparent;color:@text@;border:none;'
+            'border-bottom:2px solid transparent;padding:4px 8px 2px 8px;font-weight:600;} '
+            'QToolButton:hover {background:@hover@;color:@accent@;} '
+            'QToolButton[current="true"] {color:@accent@;border-bottom-color:@accent@;}')
+
+    def set_current(self,current):
+        if self.property('current')!=current:
+            self.setProperty('current',current)
+            self.style().unpolish(self)
+            self.style().polish(self)
 
     def mouseDoubleClickEvent(self,event):
         if event.button()==Qt.MouseButton.LeftButton:

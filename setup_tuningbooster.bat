@@ -18,5 +18,5 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-echo Setup finished. Start the program with run_sqlplanstudio.bat.
+echo Setup finished. Start the program with run_tuningbooster.bat.
 endlocal

@@ -1,1 +1,1 @@
-"""Shared utilities for the SQL Plan Studio products."""
+"""Shared utilities for the Tuning Booster products."""

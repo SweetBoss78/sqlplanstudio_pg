@@ -1,7 +1,7 @@
 """Native statistics viewer, with a bounded background read-only lookup."""
-from PyQt6.QtCore import QPoint, QThread, QTimer, Qt, pyqtSignal
-from PyQt6.QtGui import QFont
-from PyQt6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLabel,QProgressBar,
+from PySide6.QtCore import QPoint, QThread, QTimer, Qt, Signal
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLabel,QProgressBar,
     QWidget,QScrollArea,QGroupBox,QFormLayout,QGridLayout,QTableWidget,
     QTableWidgetItem,QHeaderView,QAbstractItemView,QLayout,QFrame,QToolButton,QSizePolicy,QPushButton,QMessageBox)
 
@@ -34,7 +34,7 @@ def _usage_short(value):
 
 
 class StatUsageWorker(QThread):
-    progress=pyqtSignal(str)
+    progress=Signal(str)
 
     def __init__(self,profile,identifier,parent,*,history_data=None,base_snapshot=None):
         super().__init__(parent)
@@ -78,8 +78,8 @@ def _size(value):
 
 
 class StatUsagePanel(QWidget):
-    shutdown_ready=pyqtSignal()
-    loaded=pyqtSignal(object)
+    shutdown_ready=Signal()
+    loaded=Signal(object)
 
     def __init__(self,profile,identifier,parent=None,*,show_heading=True,base_snapshot=None):
         super().__init__(parent)
@@ -537,7 +537,7 @@ class StatUsagePanel(QWidget):
 
 class StatUsageDialog(QDialog):
     """Compatibility host for the standalone performance view."""
-    shutdown_ready=pyqtSignal()
+    shutdown_ready=Signal()
 
     def __init__(self,profile,identifier,parent=None):
         super().__init__(parent)

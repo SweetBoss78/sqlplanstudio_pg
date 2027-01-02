@@ -4,12 +4,13 @@ from .i18n import tr, action as ui_action
 
 from dataclasses import dataclass
 
-from PyQt6.QtCore import QAbstractItemModel, QModelIndex, Qt
-from PyQt6.QtGui import QColor, QFont
+from PySide6.QtCore import QAbstractItemModel, QModelIndex, Qt
+from PySide6.QtGui import QColor, QFont
 from common.ui_theme import theme_color
 from common.ui_fonts import font_for_role
 
 from ..models import AnalysisResult, PlanNode
+from .plan_metrics import gap_notes
 
 
 NODE_ID_ROLE = Qt.ItemDataRole.UserRole.value + 1
@@ -30,6 +31,11 @@ METRIC_RATIOS = {
     "join_filter_x_loops": ("join_rm_ratio", tr('ui.plan_models.total_observed_rows_removed_by_join_filters_19b1a704')),
     "loops": ("loops_ratio_max", tr('ui.plan_models.maximum_observed_loops_18532736')),
 }
+
+
+def is_low_coverage(node: PlanNode) -> bool:
+    return bool(node.index_key_count and node.index_prefix_count is not None
+                and node.index_prefix_count / node.index_key_count < 0.5)
 
 
 @dataclass(frozen=True)
@@ -169,8 +175,7 @@ class PlanTreeModel(QAbstractItemModel):
             return node.source_line_numbers
         if role == RATIO_ROLE:
             return ratio
-        low_coverage = (node.index_key_count and node.index_prefix_count is not None
-                        and node.index_prefix_count / node.index_key_count < 0.5)
+        low_coverage = is_low_coverage(node)
         if role == Qt.ItemDataRole.ForegroundRole and column.field == 'index_coverage' and low_coverage:
             return QColor(theme_color('danger'))
         if role == Qt.ItemDataRole.FontRole and column.field == 'index_coverage' and low_coverage:
@@ -190,7 +195,11 @@ class PlanTreeModel(QAbstractItemModel):
                 text += '\n' + node.index_scan_note
                 if node.index_key_definitions:
                     text += '\nIndex keys: ' + ', '.join(node.index_key_definitions)
-            return text + ratio_tooltip(ratio, denominator) if ratio_field else text
+            if ratio_field:
+                text += ratio_tooltip(ratio, denominator)
+            if column.field in ('cum_end_ms', 'exclusive_end_ms', 'exclusive_share') and value is not None:
+                text = '\n'.join([text, *gap_notes(node)])
+            return text
         if role == Qt.ItemDataRole.TextAlignmentRole:
             horizontal = Qt.AlignmentFlag.AlignLeft if column.field == "op_name" else Qt.AlignmentFlag.AlignRight
             return (horizontal | Qt.AlignmentFlag.AlignVCenter).value

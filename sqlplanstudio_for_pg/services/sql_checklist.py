@@ -1,10 +1,8 @@
-"""Editable SQL checklist configuration; no AI or DB requests."""
+"""Built-in SQL Checker rules and the user's choice of rules; no AI or DB requests."""
 
 import json
 from common.i18n import msg, output_language
-import os
 from pathlib import Path
-import tempfile
 import re
 from copy import deepcopy
 from urllib.parse import urlsplit
@@ -12,9 +10,13 @@ from urllib.parse import urlsplit
 from .sql_check_prompts import CHECK_GROUPS, FIXED_CHOICES
 
 
-from ..paths import editable_resource_path
+from common.ui_settings import read_ui_settings, update_ui_settings
 
-CHECKLIST_PATH = editable_resource_path("sql_check_list_setting.json")
+from .. import paths
+
+CHECKLIST_PATH = paths.PACKAGE_DIRECTORY / 'resources' / 'sql_check_list_setting.json'
+DISABLED_KEY = 'sql_checker_disabled_rules'
+DISABLED_REASON = '사용자가 이 규칙을 껐습니다.'
 OPTION_ORDER = ('점검 필요', '점검 통과', '해당 없음', '판단 불가')
 CHECK_LEVELS = ('필수', '권장')
 IMPACT_TYPES = ('성능', '정합')
@@ -35,7 +37,7 @@ def _unique_object(pairs):
 
 
 def parse_checklist(text: str) -> dict:
-    """Validate version 5/6 question files without dropping user edits."""
+    """Validate version 5/6 question files strictly."""
     try:
         data = json.loads(text, object_pairs_hook=_unique_object)
     except json.JSONDecodeError as error:
@@ -141,9 +143,12 @@ def load_checklist_config() -> dict:
     """Build runtime configuration with application-owned common settings."""
     data = parse_checklist(load_checklist_text())
     data.update(load_checklist_common())
+    disabled = load_disabled_rules()
     sections = [{'id': key, 'title': title, 'items': []} for key, title in CHECK_GROUPS.items()]
     for identifier, source in data['questions'].items():
-        item = dict(deepcopy(source), id=identifier)
+        item = dict(deepcopy(source), id=identifier, auto_check=identifier not in disabled)
+        if not item['auto_check']:
+            item['skip_reason'] = DISABLED_REASON
         sections[0 if item['check_level'] == CHECK_LEVELS[0] else 1]['items'].append(localize_item(item))
     data['sections'] = [section for section in sections if section['items']]
     return data
@@ -156,22 +161,29 @@ def load_checklist_text(path: Path = CHECKLIST_PATH) -> str:
         raise ChecklistError(msg('체크리스트 JSON 파일을 읽을 수 없습니다.')) from None
 
 
-def save_checklist(text: str, *, original: str, path: Path = CHECKLIST_PATH) -> None:
-    parse_checklist(text)
-    if load_checklist_text(path) != original:
-        raise ChecklistError(msg('파일이 외부에서 변경되었습니다. 창을 다시 열어 확인하세요.'))
-    temporary = None
+def load_disabled_rules() -> frozenset[str]:
+    """Rules the user turned off; unreadable settings leave every rule on."""
     try:
-        with tempfile.NamedTemporaryFile(dir=path.parent, prefix='.sql-checklist-', delete=False) as stream:
-            temporary = Path(stream.name)
-            stream.write(text.encode('utf-8'))
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-    except OSError:
-        raise ChecklistError(msg('체크리스트를 저장할 수 없습니다.')) from None
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
+        saved = read_ui_settings(paths.SETTINGS_PATH).get(DISABLED_KEY)
+    except (OSError, ValueError):
+        return frozenset()
+    if saved is None:
+        return _disabled_in_previous_copy()
+    return frozenset(value for value in saved if isinstance(value, str)) if isinstance(saved, list) else frozenset()
 
 
+def _disabled_in_previous_copy() -> frozenset[str]:
+    """Until 26.12.28 each user had an editable copy; keep the rules turned off there."""
+    try:
+        questions = parse_checklist(load_checklist_text(
+            paths.DATA_DIRECTORY / 'resources' / CHECKLIST_PATH.name))['questions']
+    except ChecklistError:
+        return frozenset()
+    return frozenset(key for key, item in questions.items() if not item.get('auto_check', True))
+
+
+def save_disabled_rules(identifiers) -> None:
+    try:
+        update_ui_settings(paths.SETTINGS_PATH, {DISABLED_KEY: sorted(identifiers)})
+    except (OSError, ValueError):
+        raise ChecklistError(msg('규칙 설정을 저장할 수 없습니다.')) from None

@@ -2,7 +2,7 @@
 
 import re
 
-from PyQt6.QtGui import QColor, QSyntaxHighlighter, QTextCharFormat
+from PySide6.QtGui import QColor, QSyntaxHighlighter, QTextCharFormat
 
 from .ui_theme import on_theme_changed, theme_color
 

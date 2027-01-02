@@ -1,7 +1,7 @@
 """Language menu; changes apply on next launch so editor state is preserved."""
 
-from PyQt6.QtGui import QActionGroup
-from PyQt6.QtWidgets import QMenu, QMessageBox, QToolButton
+from PySide6.QtGui import QActionGroup
+from PySide6.QtWidgets import QMenu, QMessageBox, QToolButton
 
 from .i18n import LANGUAGES, catalog, save_locale, startup_locale, tr
 

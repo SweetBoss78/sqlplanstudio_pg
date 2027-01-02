@@ -1,8 +1,8 @@
 """다른 Qt 화면에서도 사용할 수 있는 슬라이드 스위치."""
 
-from PyQt6.QtCore import QEasingCurve, QPropertyAnimation, QRectF, QSize, Qt, pyqtProperty
-from PyQt6.QtGui import QColor, QPainter, QPen
-from PyQt6.QtWidgets import QCheckBox
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QRectF, QSize, Qt, Property
+from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtWidgets import QCheckBox
 from .ui_theme import theme_color
 
 
@@ -29,7 +29,7 @@ class SlideSwitch(QCheckBox):
     def hitButton(self, position) -> bool:
         return self.rect().contains(position)
 
-    @pyqtProperty(float)
+    @Property(float)
     def knobPosition(self) -> float:
         return self._position
 

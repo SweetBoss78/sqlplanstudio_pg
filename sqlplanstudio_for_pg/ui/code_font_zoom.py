@@ -1,6 +1,6 @@
 """Ctrl +/- adjusts the shared code font from the SQL and execution plan views."""
 
-from PyQt6.QtCore import QEvent, QObject, Qt
+from PySide6.QtCore import QEvent, QObject, Qt
 
 from common.i18n import tr as common_tr
 from .i18n import tr

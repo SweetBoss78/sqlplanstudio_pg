@@ -3,9 +3,9 @@
 from .i18n import tr, action as ui_action
 
 from pathlib import Path
-from PyQt6.QtCore import QSize
-from PyQt6.QtGui import QActionGroup
-from PyQt6.QtWidgets import QMenu, QToolButton
+from PySide6.QtCore import QSize
+from PySide6.QtGui import QActionGroup
+from PySide6.QtWidgets import QMenu, QToolButton
 from common.ui_theme import WORKSPACE_STYLE, THEMES, theme_manager, theme_color, on_theme_changed
 from common.ui_icons import svg_icon
 

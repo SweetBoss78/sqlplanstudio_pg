@@ -6,7 +6,7 @@ Availability describes configuration, not successful authentication or access.
 from dataclasses import dataclass
 
 from common.ai_dispatch import ai_target
-from common.ai_profiles import AIProfile, CHOICE_MODELS
+from common.ai_profiles import AIProfile, CHOICE_MODELS, CLI_NAMES
 from common.ai_text import AITextError, require_api_key
 from common.i18n import tr
 
@@ -18,7 +18,8 @@ _REASONS = {
     'missing_jev_key': 'Configure the Jev API key in AI Settings (top AI profile button).',
     'invalid_jev_key': 'Check the format of the Jev API key in AI Settings (top AI profile button).',
     'cli_mode_required': 'Select CLI connection in the current AI profile to use CLI checking.',
-    'invalid_cli_tool': 'Select Codex CLI or Claude Code in AI Settings (top AI profile button).',
+    'invalid_cli_tool': 'Select Codex CLI, Claude Code or OpenRouter in AI Settings (top AI profile button).',
+    'missing_openrouter_key': 'Enter the OpenRouter API key in AI Settings (top AI profile button).',
     'invalid_cli_path': 'Check the CLI executable path in AI Settings (top AI profile button).',
     'invalid_cli_model': 'Enter a valid CLI Fast model ID in AI Settings (top AI profile button).',
 }
@@ -87,7 +88,7 @@ def _cli_method(profile: AIProfile) -> CheckMethodAvailability:
 
     if getattr(profile, 'execution_mode', 'api') != 'cli':
         return unavailable('cli_mode_required')
-    if profile.cli_tool not in ('codex', 'claude'):
+    if profile.cli_tool not in CLI_NAMES:
         return unavailable('invalid_cli_tool')
     if (not isinstance(profile.cli_executable, str)
             or any(ord(c) < 32 for c in profile.cli_executable)):
@@ -96,6 +97,8 @@ def _cli_method(profile: AIProfile) -> CheckMethodAvailability:
         target = ai_target(profile, 'fast')
     except AITextError:
         return unavailable('invalid_cli_model')
+    if profile.cli_tool == 'openrouter' and not profile.cli_api_key:
+        return unavailable('missing_openrouter_key')
     return CheckMethodAvailability('cli', True, provider=target.provider, model=target.model)
 
 

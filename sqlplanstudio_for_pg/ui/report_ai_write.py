@@ -1,8 +1,8 @@
 """Selected-model report writing with guarded, partial application."""
 
-from PyQt6.QtCore import QObject, pyqtSignal
-from PyQt6.QtGui import QTextCursor, QTextListFormat
-from PyQt6.QtWidgets import QInputDialog, QMessageBox
+from PySide6.QtCore import QObject, Signal
+from PySide6.QtGui import QTextCursor, QTextListFormat
+from PySide6.QtWidgets import QInputDialog, QMessageBox
 
 from common.ai_text import AITextError
 from common.ai_dispatch import ai_target, ai_mode_labels
@@ -33,7 +33,7 @@ class ReportWriteWorker(AIRequestWorker):
 
 
 class ReportAIWriter(QObject):
-    busy_changed = pyqtSignal()
+    busy_changed = Signal()
 
     def __init__(self, report, main):
         super().__init__(main)

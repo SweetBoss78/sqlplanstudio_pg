@@ -88,6 +88,18 @@
       "ja": "実行計画",
       "zh_CN": "执行计划"
     },
+    "ai_tuning": {
+      "en": "AI Tuning Process",
+      "ko": "AI 튜닝 과정",
+      "ja": "AIチューニングの過程",
+      "zh_CN": "AI 调优过程"
+    },
+    "result_check": {
+      "en": "Result Comparison",
+      "ko": "개선 전후 결과 비교",
+      "ja": "改善前後の結果比較",
+      "zh_CN": "优化前后结果比较"
+    },
     "reference": {
       "en": "Reference Information",
       "ko": "참고정보",

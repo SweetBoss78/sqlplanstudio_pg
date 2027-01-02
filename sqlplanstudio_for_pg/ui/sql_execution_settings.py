@@ -1,6 +1,6 @@
 """Single SQL-header entry point for execution and EXPLAIN options."""
-from PyQt6.QtCore import pyqtSignal
-from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QLabel, QLineEdit,
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QLabel, QLineEdit,
                             QMessageBox, QScrollArea, QTabWidget, QVBoxLayout, QWidget)
 
 from common.ui_settings import update_ui_settings
@@ -13,7 +13,7 @@ from .icons import DialogFooter
 
 
 class SQLExecutionSettingsDialog(QDialog):
-    execution_options_saved = pyqtSignal(object)
+    execution_options_saved = Signal(object)
 
     def __init__(self, options, server_version=None, server_settings=None, parent=None):
         super().__init__(parent)

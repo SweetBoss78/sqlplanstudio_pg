@@ -1,7 +1,7 @@
 """Small interactive index list anchored to an editor context-menu position."""
-from PyQt6.QtCore import QEvent, Qt, pyqtSignal
-from PyQt6.QtGui import QGuiApplication
-from PyQt6.QtWidgets import QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QTextBrowser, QVBoxLayout
+from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QTextBrowser, QVBoxLayout
 
 from common.ui_fonts import apply_code_font, set_font_role
 from common.ui_theme import themed_style
@@ -12,7 +12,7 @@ from ..services.index_key_display import unused_key_spans
 
 
 class ObjectIndexPopup(QDialog):
-    analysis_requested = pyqtSignal()
+    analysis_requested = Signal()
 
     def __init__(self, info, parent=None, *, used_indexes=(), index_access=None):
         super().__init__(parent, Qt.WindowType.Popup)

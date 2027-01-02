@@ -30,6 +30,10 @@ class LoadedReport:
     after_sql: str
     after_plan: str
     reference_info: str
+    # Only reports written by automatic tuning have it.
+    ai_tuning: tuple[tuple[str, int], ...] = ()
+    # Only when the user compared the results.
+    result_check: tuple[tuple[str, int], ...] = ()
 
 
 class _ReportHTML(HTMLParser):
@@ -166,12 +170,12 @@ def _improvement_entries(entries):
 
 def parse_report_markdown(markdown: str) -> LoadedReport:
     titles = {key: {_normal_title(value) for value in variants(key)} for key in (
-        'title', 'basic', 'rationale', 'causes', 'improvements', 'before', 'after', 'reference', 'sql', 'plan'
+        'title', 'basic', 'rationale', 'causes', 'improvements', 'before', 'after', 'reference', 'sql', 'plan', 'ai_tuning', 'result_check'
     )}
     tokens = MarkdownIt("js-default").parse(markdown)
     current, side, depth = None, None, 0
     basic = {}
-    entries = {key: [] for key in ("rationale", "causes", "improvements")}
+    entries = {key: [] for key in ("rationale", "causes", "improvements", "ai_tuning", "result_check")}
     code = {}
     seen = set()
     report_title = False
@@ -195,6 +199,10 @@ def parse_report_markdown(markdown: str) -> LoadedReport:
                 side = "after"
             elif title in titles['reference']:
                 current = "reference_info"
+            elif title in titles['ai_tuning']:
+                current = "ai_tuning"
+            elif title in titles['result_check']:
+                current = "result_check"
             elif side and title in titles['sql'] | {"개선전SQL", "개선후SQL"}:
                 current = side + "_sql"
             elif side and title in titles['plan'] | {"개선전실행계획", "개선후실행계획"}:
@@ -224,12 +232,13 @@ def parse_report_markdown(markdown: str) -> LoadedReport:
             code[current] = token.content.removesuffix("\n")
     required = {"basic", "causes", "improvements", "before_sql", "before_plan", "after_sql", "after_plan", "reference_info"}
     if not report_title or not required.issubset(seen) or not basic:
-        raise ReportLoadError(msg('SQLPlanStudio 튜닝결과서 형식이 아닙니다. 기본정보·분석 내용·개선전후 SQL과 실행계획·참고정보를 확인하세요.'))
+        raise ReportLoadError(msg('Tuning Booster 튜닝결과서 형식이 아닙니다. 기본정보·분석 내용·개선전후 SQL과 실행계획·참고정보를 확인하세요.'))
     if not (required - {"basic", "causes", "improvements"}).issubset(code):
         raise ReportLoadError(msg('보고서의 SQL·실행계획 또는 참고정보 코드 블록이 누락되었습니다.'))
     return LoadedReport(
         basic, tuple(entries["rationale"]), tuple(entries["causes"]),
-        _improvement_entries(entries["improvements"]), **code,
+        _improvement_entries(entries["improvements"]), **code, ai_tuning=tuple(entries["ai_tuning"]),
+        result_check=tuple(entries["result_check"]),
     )
 
 
@@ -240,7 +249,11 @@ def load_report(path: Path) -> LoadedReport:
         raise ReportLoadError(msg('보고서 파일을 UTF-8로 읽을 수 없습니다.')) from error
     if path.suffix.lower() in (".html", ".htm"):
         parser = _ReportHTML()
-        parser.feed(text)
+        # The head holds the whole source of newer reports; the page itself is then not needed.
+        head, end, page = text.partition('</head>')
+        parser.feed(head + end)
+        if parser.markdown_source is None:
+            parser.feed(page)
         parser.close()
         if parser.markdown_source is not None:
             try:

@@ -1,5 +1,6 @@
 """줄 번호가 있는 SQL/실행계획 입력 화면과 샘플 읽기."""
 
+from common.i18n import msg
 from .i18n import tr, action as ui_action
 
 from dataclasses import replace
@@ -7,9 +8,9 @@ from pathlib import Path
 import re
 from ..paths import editable_resource_path
 
-from PyQt6.QtCore import QAbstractAnimation, QEasingCurve, QElapsedTimer, QEvent, QPropertyAnimation, QPoint, QRect, QSize, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QContextMenuEvent, QFontMetrics, QIcon, QKeySequence, QPainter, QPen, QShortcut, QTextCursor, QTextDocument, QTextFormat
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import QAbstractAnimation, QEasingCurve, QElapsedTimer, QEvent, QPropertyAnimation, QPoint, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QContextMenuEvent, QFontMetrics, QIcon, QKeySequence, QPainter, QPen, QShortcut, QTextCursor, QTextDocument, QTextCharFormat, QTextFormat
+from PySide6.QtWidgets import (
     QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QLineEdit, QMenu, QPlainTextEdit,
     QPushButton, QSizePolicy, QSplitter, QTabBar, QTabWidget, QTextEdit, QToolButton, QToolTip, QVBoxLayout, QWidget,
 )
@@ -102,15 +103,17 @@ class LineNumberEditor(QPlainTextEdit):
     _OPERATION_WARNING_MARKER = int(QTextFormat.Property.UserProperty) + 43
     _ALIAS_USAGE_MARKER = int(QTextFormat.Property.UserProperty) + 44
     _WORD_OCCURRENCE_MARKER = int(QTextFormat.Property.UserProperty) + 45
-    word_double_clicked = pyqtSignal(str)
-    line_double_clicked = pyqtSignal(str)
-    gutter_line_clicked = pyqtSignal(int)
-    rewrite_requested = pyqtSignal(object)
-    index_design_requested = pyqtSignal()
-    sql_check_requested = pyqtSignal()
-    stat_usage_requested = pyqtSignal(str)
-    index_list_requested = pyqtSignal(str, QPoint)
-    snapshot_registration_requested = pyqtSignal(bool)
+    _ERROR_LINE_MARKER = int(QTextFormat.Property.UserProperty) + 46
+    word_double_clicked = Signal(str)
+    line_double_clicked = Signal(str)
+    gutter_line_clicked = Signal(int)
+    rewrite_requested = Signal(object)
+    index_design_requested = Signal()
+    auto_tuning_requested = Signal()
+    sql_check_requested = Signal()
+    stat_usage_requested = Signal(str)
+    index_list_requested = Signal(str, QPoint)
+    snapshot_registration_requested = Signal(bool)
 
     def __init__(self, parent=None, *, show_metrics: bool = False,
                  show_statement_scope: bool = False, show_minimap: bool = False) -> None:
@@ -123,6 +126,9 @@ class LineNumberEditor(QPlainTextEdit):
         self._show_statement_scope = show_statement_scope
         self._statement_index = StatementIndex()
         self._active_statement = None
+        self._found_selection: tuple[int, int] | None = None
+        # Document text, end of the SQL last taken for execution, and whether it was selected.
+        self.execution_source: tuple[str, int, bool] | None = None
         self._ai_statement_lines = None
         self._statement_timer = QTimer(self)
         self._statement_timer.setSingleShot(True)
@@ -131,6 +137,7 @@ class LineNumberEditor(QPlainTextEdit):
         self._rewrite_prompts_path: Path | None = None
         self.rewrite_available = True
         self.index_design_enabled = False
+        self.auto_tuning_enabled = False
         self.index_design_available = True
         self.sql_check_enabled = False
         self.sql_check_available = True
@@ -159,6 +166,7 @@ class LineNumberEditor(QPlainTextEdit):
         self.textChanged.connect(lambda: self.set_line_metrics({}))
         self.textChanged.connect(self.clear_parentheses_highlight)
         self.textChanged.connect(lambda: self.set_reference_line(None))
+        self.textChanged.connect(self.clear_error_location)
         self.cursorPositionChanged.connect(self._update_column_guide)
         self.cursorPositionChanged.connect(self.clear_alias_usage)
         self.textChanged.connect(self.clear_alias_usage)
@@ -227,6 +235,84 @@ class LineNumberEditor(QPlainTextEdit):
         cursor.setPosition(statement.start)
         cursor.setPosition(statement.end, QTextCursor.MoveMode.KeepAnchor)
         return cursor.selectedText().replace('\u2029', '\n')
+
+    def select_found(self, cursor: QTextCursor) -> None:
+        """Select a search match; it only marks the place and is not run as a user selection."""
+        self._found_selection = (cursor.selectionStart(), cursor.selectionEnd())
+        self.setTextCursor(cursor)
+
+    def selected_sql(self) -> str:
+        """The user's selection, or '' when it is blank, a search match or a single word."""
+        cursor = self.textCursor()
+        if (cursor.selectionStart(), cursor.selectionEnd()) == self._found_selection:
+            return ''
+        text = cursor.selectedText().replace('\u2029', '\n').strip()
+        # Double-clicking a name selects it; one word cannot be a query.
+        return '' if re.fullmatch(r'[\w$."]*', text) else text
+
+    def execution_sql(self) -> str:
+        """The selected SQL first, otherwise the statement at the caret."""
+        selected = self.selected_sql()
+        if not selected:
+            sql = self.current_statement_sql()
+            statement = self._statement_index.at(self.textCursor().position())
+            self._remember_execution(statement.end if statement is not None else 0, False)
+            return sql
+        from common.sql_parser import ParseError, parse_sql
+        try:
+            count = len(parse_sql(selected))
+        except (ParseError, RecursionError):
+            count = 1  # The DB reports the syntax error with its position.
+        if count > 1:
+            raise ValueError(msg('SQL을 한 번에 하나만 실행할 수 있습니다. SQL 하나만 선택하세요.'))
+        self._remember_execution(self.textCursor().selectionEnd(), True)
+        return selected
+
+    def _remember_execution(self, end_utf16: int, selected: bool) -> None:
+        text = self.toPlainText()
+        end = len(text.encode('utf-16-le')[:end_utf16 * 2].decode('utf-16-le', errors='ignore'))
+        self.execution_source = (text, len(text[:end].rstrip()), selected)
+
+    def show_error_location(self, location, *, keep_selection: bool) -> None:
+        """Mark the line and the word the DB rejected, and bring them into view."""
+        self.clear_error_location()
+        text = self.toPlainText()
+        position = len(text[:location.offset].encode('utf-16-le')) // 2
+        length = re.match(r'(?:[\w$"]+(?:\.[\w$"]+)*)?', text[location.offset:]).end() or 1
+        line, word = QTextEdit.ExtraSelection(), QTextEdit.ExtraSelection()
+        line.cursor = QTextCursor(self.document().findBlockByNumber(location.line - 1))
+        line.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
+        word.cursor = QTextCursor(self.document())
+        word.cursor.setPosition(position)
+        word.cursor.setPosition(min(position + length, self.document().characterCount() - 1),
+                                QTextCursor.MoveMode.KeepAnchor)
+        word.format.setProperty(self._ERROR_LINE_MARKER, 'word')
+        line.format.setProperty(self._ERROR_LINE_MARKER, 'line')
+        for selection in (line, word):
+            self._style_error_marker(selection.format)
+        self.setExtraSelections([*self.extraSelections(), line, word])
+        if keep_selection:
+            bar = self.verticalScrollBar()
+            if not bar.value() <= location.line - 1 < bar.value() + bar.pageStep():
+                bar.setValue(max(0, location.line - 1 - bar.pageStep() // 2))
+        else:
+            cursor = QTextCursor(self.document())
+            cursor.setPosition(position)
+            self.setTextCursor(cursor)
+            self.ensureCursorVisible()
+
+    def _style_error_marker(self, style) -> None:
+        color = QColor(theme_color('danger'))
+        if style.property(self._ERROR_LINE_MARKER) == 'word':
+            style.setUnderlineColor(color)
+            style.setUnderlineStyle(QTextCharFormat.UnderlineStyle.WaveUnderline)
+        else:
+            color.setAlpha(50)
+            style.setBackground(color)
+
+    def clear_error_location(self) -> None:
+        self.setExtraSelections([selection for selection in self.extraSelections()
+                                 if not selection.format.property(self._ERROR_LINE_MARKER)])
 
     def plan_text(self) -> str:
         annotations = getattr(self, '_plan_annotation_lines', {})
@@ -574,6 +660,11 @@ class LineNumberEditor(QPlainTextEdit):
         for submenu in menu.findChildren(QMenu, options=Qt.FindChildOption.FindDirectChildrenOnly):
             submenu.deleteLater()
         has_sql = bool(self.toPlainText().strip())
+        if self.auto_tuning_enabled:
+            action = menu.addAction(msg('AI SQL 튜닝'))
+            action.setToolTip(msg('AI가 SQL을 직접 고치고 실행해 보면서 결과가 같고 더 빠른 SQL을 찾습니다. (Claude Code CLI 또는 Codex CLI 필요)'))
+            action.setEnabled(self.rewrite_available and has_sql)
+            action.triggered.connect(lambda _checked=False: self.auto_tuning_requested.emit())
         if self.sql_check_enabled:
             action = menu.addAction(tr('ui.plan_input.ai_sql_check_0540c9be'))
             action.setToolTip(tr('ai.menu.check_hint'))
@@ -802,6 +893,9 @@ class LineNumberEditor(QPlainTextEdit):
                 selection.format.setBackground(color)
                 selection.format.clearForeground()
                 continue
+            if selection.format.property(self._ERROR_LINE_MARKER):
+                self._style_error_marker(selection.format)
+                continue
             if selection.format.property(self._PARENTHESIS_MARKER):
                 color = QColor(theme_color('accent'))
                 color.setAlpha(40)
@@ -892,17 +986,17 @@ class _ExecutionOverlay(QWidget):
 
 
 class PlanInput(QWidget):
-    input_changed = pyqtSignal()
-    analyze_requested = pyqtSignal()
-    sample_requested = pyqtSignal(str)
-    db_analyze_requested = pyqtSignal()
-    db_plan_requested = pyqtSignal()
-    db_generic_plan_requested = pyqtSignal()
-    sql_settings_requested = pyqtSignal()
-    db_execute_requested = pyqtSignal()
-    execute_analyze_requested = pyqtSignal()
-    execution_cancel_requested = pyqtSignal()
-    execution_monitor_requested = pyqtSignal()
+    input_changed = Signal()
+    analyze_requested = Signal()
+    sample_requested = Signal(str)
+    db_analyze_requested = Signal()
+    db_plan_requested = Signal()
+    db_generic_plan_requested = Signal()
+    sql_settings_requested = Signal()
+    db_execute_requested = Signal()
+    execute_analyze_requested = Signal()
+    execution_cancel_requested = Signal()
+    execution_monitor_requested = Signal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -941,6 +1035,12 @@ class PlanInput(QWidget):
         self.db_generic_plan_action=plan_menu.addAction('Generic Plan')
         self.db_generic_plan_action.setToolTip(tr('execution.generic_plan_help'))
         self.db_generic_plan_action.triggered.connect(lambda _checked=False:self.db_generic_plan_requested.emit())
+        # Decided before a plan is analysed, so it belongs to Analyze and not to a view.
+        plan_menu.addSeparator()
+        self.index_coverage_action = plan_menu.addAction(tr('plan.index_coverage.option'))
+        self.index_coverage_action.setCheckable(True)
+        self.index_coverage_action.setChecked(True)
+        self.index_coverage_action.setToolTip(tr('plan.index_coverage.hint'))
         self.db_analyze_button.setMenu(plan_menu)
         self.db_execute_button = SqlActionButton()
         self.db_execute_button.setText(tr('ui.plan_input.execute_6ea36ce8'))
@@ -1136,12 +1236,6 @@ class PlanInput(QWidget):
                 self.plan_header_rows = header_rows
                 self.plan_header_layout = header_layout
                 self.plan_content_layout = group_layout
-                header_layout.addWidget(self.analyze_button)
-                header_layout.addWidget(QLabel('Index Coverage'))
-                self.index_coverage_switch = SlideSwitch(checked=True)
-                self.index_coverage_switch.setAccessibleName('Index Coverage')
-                self.index_coverage_switch.setToolTip(tr('plan.index_coverage.hint'))
-                header_layout.addWidget(self.index_coverage_switch)
                 header_layout.addStretch()
             group_layout.addWidget(header)
             if editor is self.sql_editor:
@@ -1244,18 +1338,23 @@ class PlanInput(QWidget):
         controls.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
         top_controls.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
         info_label.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
-        self.plan_header_layout.insertWidget(3, header_separator())
-        self.plan_header_layout.insertWidget(4, controls)
-        self.plan_header_layout.insertWidget(5, header_separator())
-        self.plan_header_layout.insertWidget(6, info_label)
+        self.plan_header_layout.insertWidget(0, controls)
+        self.plan_header_layout.insertWidget(1, header_separator())
+        self.plan_header_layout.insertWidget(2, info_label)
+        # Each view shows only the controls that work in it.
         self.plan_raw_controls = toolbar_group(
-            header_separator(),
+            self.analyze_button, header_separator(),
             toolbar_group(QLabel(tr('editor.minimap.toggle')), self.plan_minimap_toggle),
             header_separator(), top_controls)
         self.plan_header_layout.addWidget(self.plan_raw_controls)
-        panel.views.currentChanged.connect(
-            lambda index:self.plan_raw_controls.setVisible(index == 0))
-        self.plan_raw_controls.setVisible(panel.views.currentIndex() == 0)
+        self.plan_graph_controls = toolbar_group(header_separator(), panel.graph.measure)
+        self.plan_header_layout.addWidget(self.plan_graph_controls)
+
+        def show_view_controls(index: int) -> None:
+            self.plan_raw_controls.setVisible(index == 0)
+            self.plan_graph_controls.setVisible(index == 2)
+        panel.views.currentChanged.connect(show_view_controls)
+        show_view_controls(panel.views.currentIndex())
 
     def set_execution_busy(self, busy: bool, *, cancellable: bool = True) -> None:
         if busy:

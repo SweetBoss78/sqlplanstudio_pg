@@ -9,6 +9,7 @@ __pycache__/
 sqlplanstudio_for_pg/data/
 sqlplanstudio_for_pg/logs/
 *.env
+/TuningReports/
 *.key
 packaging/private_words.txt
 

@@ -34,8 +34,8 @@ def action(key, **values):
 
 def enable_i18n():
     # Applied before constructing shared dialogs. No OS settings are changed.
-    from PyQt6.QtCore import QLibraryInfo, QLocale, QTranslator
-    from PyQt6.QtWidgets import QApplication
+    from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator
+    from PySide6.QtWidgets import QApplication
     QLocale.setDefault(QLocale(catalog.locale))
     app = QApplication.instance()
     if catalog.locale != 'en':

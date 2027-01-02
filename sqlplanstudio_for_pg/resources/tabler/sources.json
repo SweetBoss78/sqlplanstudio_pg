@@ -114,6 +114,56 @@
       "file": "flag.svg",
       "source": "https://raw.githubusercontent.com/tabler/tabler-icons/a4ce1404bc6d24d3c365afe7b258d6bf6f48d62d/icons/outline/flag.svg",
       "original_sha256": "91c224b828fd0716ef8617633a714ef6764a16618fe222becbcf0a4b83b35b9e"
+    },
+    {
+      "file": "arrows-join.svg",
+      "source": "https://raw.githubusercontent.com/tabler/tabler-icons/a4ce1404bc6d24d3c365afe7b258d6bf6f48d62d/icons/outline/arrows-join.svg",
+      "original_sha256": "6ad6bb28772febcad4800f065f3aea34d7b7db67f62471fea2caf86abc44832b"
+    },
+    {
+      "file": "grid-dots.svg",
+      "source": "https://raw.githubusercontent.com/tabler/tabler-icons/a4ce1404bc6d24d3c365afe7b258d6bf6f48d62d/icons/outline/grid-dots.svg",
+      "original_sha256": "648ea8f11658b01bcebad577ad54c7fbd93c0203679cc27ad2281942f89d614e"
+    },
+    {
+      "file": "hash.svg",
+      "source": "https://raw.githubusercontent.com/tabler/tabler-icons/a4ce1404bc6d24d3c365afe7b258d6bf6f48d62d/icons/outline/hash.svg",
+      "original_sha256": "08aa3af2a9f0f7463b159376826c820d38bf5615997d94972947367f69489116"
+    },
+    {
+      "file": "repeat.svg",
+      "source": "https://raw.githubusercontent.com/tabler/tabler-icons/a4ce1404bc6d24d3c365afe7b258d6bf6f48d62d/icons/outline/repeat.svg",
+      "original_sha256": "c018576502a5f4c2e3738d5537ef514ceb88ace4ae3b3b85ce98fe7eebcbc711"
+    },
+    {
+      "file": "sort-descending.svg",
+      "source": "https://raw.githubusercontent.com/tabler/tabler-icons/a4ce1404bc6d24d3c365afe7b258d6bf6f48d62d/icons/outline/sort-descending.svg",
+      "original_sha256": "b101508dfc34cf4a9e56afed63b2ff94ea86a3964eb4ef666ba2824466782d60"
+    },
+    {
+      "file": "stack-2.svg",
+      "source": "https://raw.githubusercontent.com/tabler/tabler-icons/a4ce1404bc6d24d3c365afe7b258d6bf6f48d62d/icons/outline/stack-2.svg",
+      "original_sha256": "fbe45033ef093505d88dd56cc421290aebc51a5e9dd6c49b68bda588f4d952d9"
+    },
+    {
+      "file": "sum.svg",
+      "source": "https://raw.githubusercontent.com/tabler/tabler-icons/a4ce1404bc6d24d3c365afe7b258d6bf6f48d62d/icons/outline/sum.svg",
+      "original_sha256": "64fea1172e2412702ef1acd06721afa03cbb8d2d06ff5986da02acb1b7842b8e"
+    },
+    {
+      "file": "table.svg",
+      "source": "https://raw.githubusercontent.com/tabler/tabler-icons/a4ce1404bc6d24d3c365afe7b258d6bf6f48d62d/icons/outline/table.svg",
+      "original_sha256": "4e5361445165142336fe34566d43906a323765906bfc3bb26571121807ace3f7"
+    },
+    {
+      "file": "triangle.svg",
+      "source": "https://raw.githubusercontent.com/tabler/tabler-icons/a4ce1404bc6d24d3c365afe7b258d6bf6f48d62d/icons/outline/triangle.svg",
+      "original_sha256": "0877611238926f6fe6f0dfc42670a427e68a5063303b80d90c5b543700f23b78"
+    },
+    {
+      "file": "triangle-filled.svg",
+      "source": "https://raw.githubusercontent.com/tabler/tabler-icons/a4ce1404bc6d24d3c365afe7b258d6bf6f48d62d/icons/filled/triangle.svg",
+      "original_sha256": "5c924b5fd5bab92e4d9b956ca4b4418926a49ec6a33f5b2203734228ff2d0f48"
     }
   ]
 }

@@ -2,10 +2,10 @@
 
 from .i18n import tr, action as ui_action
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont
 from common.ui_theme import themed_style
-from PyQt6.QtWidgets import QDialog, QHBoxLayout, QLabel, QVBoxLayout
+from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QVBoxLayout
 
 from common.ui_panels import panel_header
 from .icons import DialogFooter
@@ -17,7 +17,7 @@ from .sql_rewrite_scope import scope_label, source_scope
 class SqlRewriteDialog(QDialog):
     def __init__(self, title: str, source: SqlRewriteSource, result: SqlRewriteResult, font: QFont, parent=None, *, full_statement=False):
         super().__init__(parent)
-        self.setWindowTitle('AI SQL Rewrite')
+        self.setWindowTitle(tr('ui.plan_input.ai_rewrite_db607362'))
         self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMinMaxButtonsHint)
         self.setModal(True)
         self.resize(1100, 700)

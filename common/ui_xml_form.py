@@ -4,8 +4,8 @@ from common.i18n import tr, action as ui_action
 
 from pathlib import Path
 
-from PyQt6.QtCore import QDate, QEvent, Qt, pyqtSignal
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import QDate, QEvent, Qt, Signal
+from PySide6.QtWidgets import (
     QComboBox, QDateEdit, QDialog, QGridLayout, QLabel, QLineEdit,
     QPlainTextEdit, QScrollArea, QVBoxLayout, QWidget, QLayout,
 )
@@ -60,7 +60,7 @@ class _DateInput(QDateEdit):
 
 
 class _XmlTemplateDialog(QDialog):
-    saved = pyqtSignal(object)
+    saved = Signal(object)
 
     def __init__(self, path: Path, text: str, parent=None, *, locale='en') -> None:
         super().__init__(parent)
@@ -103,7 +103,7 @@ class _XmlTemplateDialog(QDialog):
 
 
 class XmlInputForm(QWidget):
-    title_changed = pyqtSignal(str)
+    title_changed = Signal(str)
 
     def __init__(self, path: Path, parent=None, *, locale='en', scrollable=True) -> None:
         super().__init__(parent)
@@ -209,6 +209,7 @@ class XmlInputForm(QWidget):
                 widget.setCurrentText(value)
             elif isinstance(widget, QLineEdit):
                 widget.setText(value)
+                widget.setCursorPosition(0)
             if identifier in self._constant_fields:
                 self._constant_values[self._constant_fields[identifier]] = value
 
@@ -275,6 +276,7 @@ class XmlInputForm(QWidget):
             widget = self._inputs[identifier]
             if isinstance(widget, QLineEdit):
                 widget.setText(self._constant_values.get(constant, ""))
+                widget.setCursorPosition(0)  # Show a long value from its beginning.
 
     def set_columns(self, columns: int) -> None:
         if columns not in (1, 2, 3):

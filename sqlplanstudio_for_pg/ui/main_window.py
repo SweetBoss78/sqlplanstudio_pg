@@ -1,14 +1,15 @@
 """입력 화면과 분석 상태·실행계획 결과를 연결하는 기본 창."""
 
+from common.i18n import msg
 from .i18n import catalog, tr, action as ui_action
 
 from pathlib import Path
 from ..paths import DATA_DIRECTORY, SETTINGS_PATH
 from ..product import PRODUCT_TITLE
 
-from PyQt6.QtCore import QSize, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QTextCursor
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QTextCursor
+from PySide6.QtWidgets import (
     QDialog, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLabel, QMainWindow, QMessageBox, QSizePolicy, QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
@@ -26,7 +27,9 @@ from ..models import AnalysisInput
 from ..services.cause_review import serialize_parsed_plan
 from ..services.report_causes import build_degradation_causes
 from ..services.sample_queries import SampleQueryError
+from ..services.sql_error_location import locate_error
 from ..services.report_load import ReportLoadError, load_report
+from ..services.report_location import report_folder
 from ..services.sql_rewrite import FULL_STATEMENT_REWRITES, SqlRewriteSource
 from .sql_rewrite_scope import is_full_statement, source_scope
 from ..services.index_design import IndexDesignSource
@@ -44,12 +47,12 @@ from common.ui_panels import header_separator
 from .db_connections import DBConnectionsDialog
 from .search_path import SearchPathCombo
 from .ai_profiles import AIProfilesDialog
-from .checklist_editor import ChecklistEditor
+from .checklist_viewer import ChecklistViewer
 from .icons import icon, ICON_DIR
 from ..services.sql_checklist import ChecklistError, load_checklist_config
 from .sql_check import SqlCheckDialog
 from .sql_check_workflow import SqlCheckWorkflow
-from .explain_worker import ExplainWorker
+from .explain_worker import ExplainWorker, sql_value_error
 from .execution_monitor import ExecutionMonitorDialog
 from .execution_history import ExecutionHistoryDialog
 from .snapshot_confirm import SnapshotConfirmDialog
@@ -68,8 +71,8 @@ from .sql_cursor_status import SqlCursorPositionLabel
 
 
 class MainWindow(QMainWindow):
-    connection_profile_changed = pyqtSignal(object)
-    ai_profile_changed = pyqtSignal(object)
+    connection_profile_changed = Signal(object)
+    ai_profile_changed = Signal(object)
 
     def __init__(self) -> None:
         super().__init__()
@@ -82,6 +85,7 @@ class MainWindow(QMainWindow):
         self.controller.worker_started.connect(self._show_index_coverage_progress)
         self._closing = False
         self._execution_worker = None
+        self._execution_source = None
         self._execution_monitor = None
         self._analyze_after_execute = False
         from .execution_options import load_execution_options
@@ -92,6 +96,8 @@ class MainWindow(QMainWindow):
         self._checker_result_dialog: SqlCheckDialog | None = None
         self._ai_sql_scopes = {}
         self._index_design_dialog: IndexDesignDialog | None = None
+        self._auto_tuning_dialog = None
+        self._result_comparison_dialog = None
         self._object_windows: list[TableAnalysisDialog] = []
         self._object_list_dialog=None
         self._stat_usage_dialog = None
@@ -189,6 +195,8 @@ class MainWindow(QMainWindow):
         self.sql_editor.rewrite_requested.connect(self._rewrite_sql)
         self.sql_editor.sql_check_enabled = True
         self.sql_editor.sql_check_requested.connect(self._check_sql)
+        self.sql_editor.auto_tuning_enabled = True
+        self.sql_editor.auto_tuning_requested.connect(self._auto_tune_sql)
         for origin, editor in (("sql", self.sql_editor), ("plan", self.plan_editor)):
             editor.index_design_enabled = True
             editor.index_design_requested.connect(lambda selected=origin: self._design_index(selected))
@@ -204,6 +212,7 @@ class MainWindow(QMainWindow):
         self.result_page.before.set_to_sql_requested.connect(self._copy_report_to_sql)
         self.result_page.after.set_to_sql_requested.connect(self._copy_report_to_sql)
         self.result_page.load_report_requested.connect(self._load_report)
+        self.result_page.result_comparison_requested.connect(self._compare_results)
         self.input_page.sample_requested.connect(self._load_sample)
         self._code_font_zoom = CodeFontZoom(self.font_manager, (
             self.sql_editor, self.plan_editor, self.plan_results.tree, self.plan_results.top_table,
@@ -252,7 +261,7 @@ class MainWindow(QMainWindow):
         self.checklist_button.setFixedSize(38, 38)
         self.checklist_button.setToolTip(tr('ui.main_window.sql_check_list_edit_checklist_items_f01e6732'))
         self.checklist_button.setAccessibleName(tr('ui.main_window.sql_check_list_edit_checklist_items_f01e6732'))
-        self.checklist_button.clicked.connect(self._edit_checklist)
+        self.checklist_button.clicked.connect(self._show_checklist)
         self.language_button = create_language_button(bar, self._show_status_message)
         self.theme_button = create_theme_button(bar, self._show_status_message)
         self.font_button = QToolButton()
@@ -287,11 +296,11 @@ class MainWindow(QMainWindow):
         finally:
             dialog.deleteLater()
 
-    def _edit_checklist(self):
+    def _show_checklist(self):
         try:
-            dialog = ChecklistEditor(self)
+            dialog = ChecklistViewer(self)
         except ChecklistError as error:
-            QMessageBox.warning(self, "Check List", str(error))
+            QMessageBox.warning(self, tr('ui.checklist_editor.sql_check_list_c6861945'), str(error))
             return
         try:
             dialog.exec()
@@ -314,7 +323,7 @@ class MainWindow(QMainWindow):
             source = SqlRewriteSource.capture_statement(
                 self.sql_editor.toPlainText(), cursor.selectionStart(), cursor.selectionEnd(), cursor.position())
         except (ValueError, UnicodeError):
-            QMessageBox.information(self, 'AI SQL Checker', tr('rewrite.single_statement'))
+            QMessageBox.information(self, tr('ui.plan_input.ai_sql_check_0540c9be'), tr('rewrite.single_statement'))
             return
         sql = source.full_sql
         if not sql.strip():
@@ -322,7 +331,7 @@ class MainWindow(QMainWindow):
         try:
             config = load_checklist_config()
         except ChecklistError as error:
-            QMessageBox.warning(self, "AI SQL Checker", str(error))
+            QMessageBox.warning(self, tr('ui.plan_input.ai_sql_check_0540c9be'), str(error))
             return
         workflow = SqlCheckWorkflow(profile, self.selected_connection, sql, config, self)
         self._bind_checker_scope(workflow, source)
@@ -353,7 +362,7 @@ class MainWindow(QMainWindow):
 
     def _checker_can_restore(self):
         return not self._closing and not self._report_writer.busy and not self.search_path_combo.is_loading and all(worker is None for worker in (
-            self._execution_worker, self._object_worker,             self._sql_rewrite_worker, self._index_design_dialog,
+            self._execution_worker, self._object_worker,             self._sql_rewrite_worker, self._index_design_dialog, self._auto_tuning_dialog, self._result_comparison_dialog,
         ))
 
     def _set_ai_sql_scope(self, owner, start=None, end=None):
@@ -425,7 +434,7 @@ class MainWindow(QMainWindow):
             return
         current = self._checker_current_sql(dialog)
         if current is None or current != dialog._sql:
-            QMessageBox.warning(dialog, 'AI SQL Checker', tr('rewrite.checker_target_changed'))
+            QMessageBox.warning(dialog, tr('ui.plan_input.ai_sql_check_0540c9be'), tr('rewrite.checker_target_changed'))
             return
         start = len(dialog.source_prefix.encode('utf-16-le')) // 2
         end = start + len(current.encode('utf-16-le')) // 2
@@ -518,7 +527,7 @@ class MainWindow(QMainWindow):
 
     def _update_execution_controls(self) -> None:
         executing = self._execution_worker is not None
-        busy = executing or self._report_writer.busy or self.search_path_combo.is_loading or self._object_worker is not None or self._sql_rewrite_worker is not None or self._sql_check_dialog is not None or self._index_design_dialog is not None
+        busy = executing or self._report_writer.busy or self.search_path_combo.is_loading or self._object_worker is not None or self._sql_rewrite_worker is not None or self._sql_check_dialog is not None or self._index_design_dialog is not None or self._auto_tuning_dialog is not None or self._result_comparison_dialog is not None
         self.search_path_combo.setEnabled(self.connection_catalog.selected is not None and not busy and not self._closing)
         available = self.selected_connection is not None and not busy and not self._closing
         self.input_page.sql_settings_button.setEnabled(not busy and not self._closing)
@@ -530,9 +539,9 @@ class MainWindow(QMainWindow):
             self.analyze_button, self.input_page.more_button, self.input_page.ai_button,
             self.db_button, self.ai_button, self.checklist_button,
             self.result_page.before.set_to_sql_button, self.result_page.after.set_to_sql_button,
-            self.result_page.load_report_button,
+            self.result_page.load_report_button, self.result_page.result_compare_button,
             self.result_page.ai_write_button,
-            self.input_page.index_coverage_switch,
+            self.input_page.index_coverage_action,
         ):
             button.setEnabled(not busy and not self._closing)
         self.reset_button.setEnabled(not busy and not self._closing)
@@ -588,6 +597,14 @@ class MainWindow(QMainWindow):
         if self._closing:
             self.close()
 
+    def _compare_results(self) -> None:
+        from .result_comparison import open_result_comparison
+        open_result_comparison(self)
+
+    def _auto_tune_sql(self) -> None:
+        from .auto_tuning_workflow import open_auto_tuning
+        open_auto_tuning(self)
+
     def _rewrite_sql(self, prompt: RewritePrompt) -> None:
         if self._closing or self._execution_worker is not None or self._object_worker is not None:
             return
@@ -596,7 +613,7 @@ class MainWindow(QMainWindow):
             return
         profile = self.selected_ai_profile
         if profile is None:
-            QMessageBox.information(self, "AI SQL Rewrite", tr('ui.main_window.add_and_select_an_ai_api_profile_using_the_ai_bu_a4879bd4'))
+            QMessageBox.information(self, tr('ui.plan_input.ai_rewrite_db607362'), tr('ui.main_window.add_and_select_an_ai_api_profile_using_the_ai_bu_a4879bd4'))
             return
         cursor = self.sql_editor.textCursor()
         try:
@@ -610,7 +627,7 @@ class MainWindow(QMainWindow):
                 checker = self._checker_result_dialog
                 current = self._checker_current_sql(checker)
                 if current is None:
-                    QMessageBox.warning(self, 'AI SQL Rewrite', tr('rewrite.checker_target_changed'))
+                    QMessageBox.warning(self, tr('ui.plan_input.ai_rewrite_db607362'), tr('rewrite.checker_target_changed'))
                     return
                 offset = len(checker.source_prefix.encode('utf-16-le')) // 2
                 source = SqlRewriteSource.capture_statement(self.sql_editor.toPlainText(), offset, offset, offset)
@@ -620,13 +637,13 @@ class MainWindow(QMainWindow):
                 source = SqlRewriteSource.capture_statement(
                     self.sql_editor.toPlainText(), cursor.selectionStart(), cursor.selectionEnd(), cursor.position())
         except (ValueError, UnicodeError):
-            QMessageBox.warning(self, "AI SQL Rewrite", tr('rewrite.single_statement'))
+            QMessageBox.warning(self, tr('ui.plan_input.ai_rewrite_db607362'), tr('rewrite.single_statement'))
             return
         if prompt.selection_required and not source.has_selection:
-            QMessageBox.information(self, "AI SQL Rewrite", tr('ui.main_window.select_the_inline_view_to_rewrite_first_c407985b'))
+            QMessageBox.information(self, tr('ui.plan_input.ai_rewrite_db607362'), tr('ui.main_window.select_the_inline_view_to_rewrite_first_c407985b'))
             return
         if not source.full_sql.strip():
-            QMessageBox.information(self, "AI SQL Rewrite", tr('ui.main_window.enter_sql_or_select_the_text_to_rewrite_fc8d97dd'))
+            QMessageBox.information(self, tr('ui.plan_input.ai_rewrite_db607362'), tr('ui.main_window.enter_sql_or_select_the_text_to_rewrite_fc8d97dd'))
             return
         modes = ai_mode_labels(profile)
         scope = source_scope(source, full=is_full_statement(prompt.id))
@@ -634,7 +651,7 @@ class MainWindow(QMainWindow):
         self._set_ai_sql_scope(mode_scope, source.statement_start_utf16, source.statement_end_utf16)
         try:
             selected, accepted = QInputDialog.getItem(
-                self, 'AI SQL Rewrite', f"{prompt.label}\n[{scope.title}] {scope.detail}\n\n{tr('rewrite.select_mode')}", modes, 0, False,
+                self, tr('ui.plan_input.ai_rewrite_db607362'), f"{prompt.label}\n[{scope.title}] {scope.detail}\n\n{tr('rewrite.select_mode')}", modes, 0, False,
             )
         finally:
             self._set_ai_sql_scope(mode_scope)
@@ -651,11 +668,11 @@ class MainWindow(QMainWindow):
         worker = SqlRewriteWorker(profile, source, prompt, self.sql_editor.document().revision(), self, deep=deep)
         self._sql_rewrite_worker = worker
         self._set_ai_sql_scope(worker, source.statement_start_utf16, source.statement_end_utf16)
-        show_ai_progress(worker, f"AI SQL Rewrite · {prompt.label} · {scope.title}", model=worker.model, parent=self)
+        show_ai_progress(worker, f"{tr('ui.plan_input.ai_rewrite_db607362')} · {prompt.label} · {scope.title}", model=worker.model, parent=self)
         worker.finished.connect(self._sql_rewrite_finished)
         self._execution_message = ""
         self._update_execution_controls()
-        self._show_status_message(f"AI SQL Rewrite · {prompt.label} · {scope.title} · {'Deep' if deep else 'Fast'} · {worker.model}")
+        self._show_status_message(f"{tr('ui.plan_input.ai_rewrite_db607362')} · {prompt.label} · {scope.title} · {'Deep' if deep else 'Fast'} · {worker.model}")
         worker.start()
 
     def _sql_rewrite_finished(self) -> None:
@@ -678,7 +695,7 @@ class MainWindow(QMainWindow):
             self._set_ai_sql_scope(worker)
             message = error or tr('ui.main_window.the_ai_did_not_return_rewritten_sql_0d6de015')
             self._show_status_message(message)
-            QMessageBox.warning(self, "AI SQL Rewrite", message)
+            QMessageBox.warning(self, tr('ui.plan_input.ai_rewrite_db607362'), message)
             return
         original_document = source.document_sql if source.document_sql is not None else source.full_sql
         if self.sql_editor.toPlainText() != original_document or self.sql_editor.document().revision() != revision:
@@ -728,8 +745,9 @@ class MainWindow(QMainWindow):
     def _load_report(self) -> None:
         if self._closing or self._execution_worker is not None or self._object_worker is not None:
             return
+        folder = report_folder(SETTINGS_PATH)
         path, _filter = QFileDialog.getOpenFileName(
-            self, tr('ui.report.load_report_64adaa08'), "", tr('ui.main_window.tuning_reports_md_html_htm_47e07eba'),
+            self, tr('ui.report.load_report_64adaa08'), str(folder) if folder.is_dir() else '', tr('ui.main_window.tuning_reports_md_html_htm_47e07eba'),
             options=QFileDialog.Option.DontUseNativeDialog,
         )
         if not path:
@@ -765,12 +783,14 @@ class MainWindow(QMainWindow):
     def _preview_history_record(self,record):
         if self._closing or self.sql_editor.isReadOnly():
             return
+        from .today_history import ai_tuning_text
         dialog=SnapshotConfirmDialog(record.sql,record.plan,parent=self,
             measurement=(record.time_ms,record.buffers,record.hit,record.read),
             context=f'{record.started} · {record.profile} · {record.database} · {record.search_path}'
                     + ('\nEXPLAIN: ' + record.explain_options if record.explain_options else '')
                     + ('\nSET LOCAL: ' + record.execution_options + ' · ' + record.transaction
-                       if record.execution_options else ''))
+                       if record.execution_options else '')
+                    + ('\n' + ai_tuning_text(record.ai_tuning) if record.ai_tuning else ''))
         try:
             if dialog.exec()!=QDialog.DialogCode.Accepted:
                 return
@@ -831,9 +851,9 @@ class MainWindow(QMainWindow):
         if self._closing or self.plan_editor.isReadOnly() or self.sql_editor.isReadOnly():
             return
         from ..services.plan_analysis import analyze_plan
-        sql = self.sql_editor.current_statement_sql()
         plan = self.plan_editor.plan_text()
         try:
+            sql = self.sql_editor.execution_sql()
             result = analyze_plan(AnalysisInput(sql, plan))
         except ValueError as error:
             QMessageBox.warning(self, tr('ui.plan_input.register_as_before_f2594e90' if before else
@@ -1087,7 +1107,7 @@ class MainWindow(QMainWindow):
                 self._show_status_message(tr('editor.find.not_found'))
                 return
             cursor = found
-        editor.setTextCursor(cursor)
+        editor.select_found(cursor)
         editor.ensureCursorVisible()
         if not keep_find_focus:
             editor.setFocus(Qt.FocusReason.OtherFocusReason)
@@ -1096,22 +1116,66 @@ class MainWindow(QMainWindow):
         self.result_page.append_reference_text(text)
         self._show_status_message(tr('ui.main_window.added_the_information_to_report_references_e92f18da'))
 
+    def _sql_to_run(self, *, generic_plan: bool = False) -> str | None:
+        """The SQL to run, after its bind parameters are filled in; None if the user cancelled."""
+        from .bind_parameters import enter_parameters
+        self.sql_editor.clear_error_location()
+        sql = self.sql_editor.execution_sql()
+        explained, body = split_explain_sql(sql)
+        # A generic plan is made without values.
+        if not generic_plan and not (explained and 'GENERIC_PLAN' in sql[:len(sql) - len(body)].upper()):
+            if not enter_parameters(self, sql):
+                self._show_status_message(msg('파라미터 입력을 취소해 SQL을 실행하지 않았습니다.'))
+                return None
+            sql = self.sql_editor.execution_sql()
+        self._execution_source = self.sql_editor.execution_source
+        return sql
+
+    def _requested_sql(self, sql_source, *, generic_plan: bool = False):
+        """Return (SQL, problem) before any result is cleared; both are None if cancelled."""
+        try:
+            return (self._sql_to_run(generic_plan=generic_plan) if sql_source is None else sql_source), None
+        except ValueError as error:
+            return None, error
+
+    def _locate_execution_error(self, source, error: str, sql: str, position: int | None) -> str:
+        """Add the editor line to the message and mark it if the SQL is unchanged."""
+        if source is None:
+            return error
+        document, end, selected = source
+        location = locate_error(document, end, sql, position)
+        if location is None:
+            return error
+        if self.sql_editor.toPlainText() == document:
+            self.sql_editor.show_error_location(location, keep_selection=selected)
+            self.sql_editor.setFocus()
+        first, *details = error.split('\n')
+        return '\n'.join((first, msg('위치: {line}번째 줄, {column}번째 글자', line=location.line, column=location.column),
+                          f'{location.line} | {location.line_text.strip()[:300]}', *details))
+
     def _execute_plan(self, *, analyze: bool, execute_elapsed: float | None = None,
                       sql_source: str | None = None, as_written: bool = False,
                       index_check: bool | None = None,generic_plan: bool = False) -> None:
         if self._execution_worker is not None or self._closing or self.selected_connection is None:
             return
+        requested, problem = self._requested_sql(sql_source, generic_plan=generic_plan)
+        if requested is None and problem is None:
+            return
         self.input_page.query_results.clear()
         from .explain_settings import load_explain_settings
         explain_settings = None if as_written else load_explain_settings()
+        source = requested or ''
         try:
-            source = self.sql_editor.current_statement_sql() if sql_source is None else sql_source
+            if problem is not None:
+                raise problem
             sql = source.strip() if as_written else build_explain_sql(source, analyze=analyze,generic_plan=generic_plan,
                 explain_settings=explain_settings, server_version=self.search_path_combo.server_version)
             if as_written:
                 generic_plan=explain_execution_options(sql)['generic_plan']
         except ValueError as error:
-            self._show_execution_error(str(error), query=as_written)
+            message, position = sql_value_error(error, source.strip())
+            self._show_execution_error(
+                self._locate_execution_error(self._execution_source, message, source.strip(), position), query=as_written)
             return
         if index_check is None:
             index_check = self._confirm_index_check()
@@ -1156,10 +1220,15 @@ class MainWindow(QMainWindow):
     def _execute_then_analyze(self) -> None:
         if not self.input_page.db_execute_button.isEnabled() or not self.input_page.db_analyze_button.isEnabled():
             return
+        source, problem = self._requested_sql(None)
+        if source is None and problem is None:
+            return
         self.input_page.query_results.clear()
         self._analyze_after_execute = True
         try:
-            source = build_query_sql(self.sql_editor.current_statement_sql())
+            if problem is not None:
+                raise problem
+            source = build_query_sql(source)
         except ValueError as error:
             self._analyze_after_execute = False
             self._show_execution_error(str(error), query=True)
@@ -1171,11 +1240,15 @@ class MainWindow(QMainWindow):
     def _execute_query(self, *, sql_source: str | None = None, index_check: bool | None = None) -> None:
         if self._execution_worker is not None or self._closing or self.selected_connection is None:
             return
+        source, problem = self._requested_sql(sql_source)
+        if source is None and problem is None:
+            return
         self.plan_editor.clear()
         self.controller.invalidate()
         self.input_page.query_results.clear(tr('ui.main_window.fetching_results_fcad9943'))
         try:
-            source = self.sql_editor.current_statement_sql() if sql_source is None else sql_source
+            if problem is not None:
+                raise problem
             explained, _body = split_explain_sql(source)
             if explained:
                 self._execute_plan(analyze=False, sql_source=source, as_written=True, index_check=index_check)
@@ -1260,6 +1333,8 @@ class MainWindow(QMainWindow):
         self._execution_timer.stop()
         worker = self._execution_worker
         worker.wait()
+        if worker.error and not self._closing:
+            worker.error = self._locate_execution_error(self._execution_source, worker.error, worker.sql, worker.error_position)
         execution_error = worker.error
         self._execution_worker = None
         self.input_page.today_history.refresh(force=True)
@@ -1364,7 +1439,7 @@ class MainWindow(QMainWindow):
             show_index_coverage_progress(worker, self)
 
     def _confirm_index_check(self) -> bool:
-        return self.input_page.index_coverage_switch.isChecked()
+        return self.input_page.index_coverage_action.isChecked()
 
     def _parse_plan(self) -> None:
         if self._execution_worker is not None or self._closing:
@@ -1467,9 +1542,15 @@ class MainWindow(QMainWindow):
         index_ready = self._index_design_dialog is None
         if not index_ready:
             self._index_design_dialog.reject()
+        tuning_ready = self._auto_tuning_dialog is None
+        if not tuning_ready:
+            self._auto_tuning_dialog.shutdown()
+        comparison_ready = self._result_comparison_dialog is None
+        if not comparison_ready:
+            self._result_comparison_dialog.shutdown()
         if not execution_ready:
             self._cancel_execution()
-        if object_list_ready and table_ready and stat_ready and history_ready and monitor_ready and analysis_ready and execution_ready and object_ready and ai_ready and index_ready and not self.search_path_combo.is_loading:
+        if object_list_ready and table_ready and stat_ready and history_ready and monitor_ready and analysis_ready and execution_ready and object_ready and ai_ready and index_ready and tuning_ready and comparison_ready and not self.search_path_combo.is_loading:
             event.accept()
         else:
             self.centralWidget().setEnabled(False)

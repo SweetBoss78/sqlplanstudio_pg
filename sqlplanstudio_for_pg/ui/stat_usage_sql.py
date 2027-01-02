@@ -1,7 +1,7 @@
 """Column-specific observed SQL, using parser-resolved reference highlights."""
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QColor, QFont, QTextCursor, QTextFormat
-from PyQt6.QtWidgets import QDialog,QVBoxLayout,QHBoxLayout,QLabel,QSplitter,QTextEdit
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QFont, QTextCursor, QTextFormat
+from PySide6.QtWidgets import QDialog,QVBoxLayout,QHBoxLayout,QLabel,QSplitter,QTextEdit
 
 from common.sql_highlighter import SqlSyntaxHighlighter
 from common.ui_fonts import set_font_role
@@ -73,7 +73,7 @@ class ColumnSqlDialog(QDialog):
         self.highlighter=SqlSyntaxHighlighter(self.editor.document())
         splitter.addWidget(self.query_list)
         if self._has_plan:
-            from PyQt6.QtWidgets import QWidget
+            from PySide6.QtWidgets import QWidget
             code_splitter=QSplitter(Qt.Orientation.Vertical)
             code_splitter.setChildrenCollapsible(False)
             code_splitter.setHandleWidth(6)

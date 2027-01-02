@@ -1,14 +1,15 @@
 """Initial-check method selector; no authentication probes or AI calls."""
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import QButtonGroup, QFormLayout, QGroupBox, QLabel, QRadioButton
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import QButtonGroup, QFormLayout, QGroupBox, QLabel, QRadioButton
 
+from common.ai_model_catalog import CLI_NAMES
 from common.ui_theme import themed_style
 from ..services.sql_check_methods import checker_methods
 from .i18n import tr
 
 
 class SqlCheckMethodSelector(QGroupBox):
-    method_changed = pyqtSignal(str)
+    method_changed = Signal(str)
 
     def __init__(self, profile, parent=None):
         super().__init__(tr('checker.method.title'), parent)
@@ -22,7 +23,7 @@ class SqlCheckMethodSelector(QGroupBox):
             button.setEnabled(option.available)
             self.group.addButton(button)
             self.buttons[option.method] = button
-            provider = {'codex': 'Codex CLI', 'claude': 'Claude Code'}.get(option.provider, option.provider)
+            provider = CLI_NAMES.get(option.provider, option.provider)
             description = (tr('checker.method.model', provider=provider, model=option.model)
                            if option.available else option.reason)
             details = QLabel(description)

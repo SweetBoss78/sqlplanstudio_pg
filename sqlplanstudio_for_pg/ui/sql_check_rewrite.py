@@ -1,7 +1,7 @@
 """Select checker findings for the existing main-SQL rewrite workflow."""
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QComboBox, QDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMessageBox, QVBoxLayout
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QComboBox, QDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMessageBox, QVBoxLayout
 
 from common.ai_dispatch import ai_mode_labels
 from common.ai_rewrite_prompts import RewritePrompt

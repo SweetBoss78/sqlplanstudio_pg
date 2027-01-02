@@ -1,7 +1,7 @@
 """Schema-scoped object browser with typed numeric sorting."""
-from PyQt6.QtCore import QThread,QTimer,Qt,pyqtSignal
-from PyQt6.QtGui import QFont
-from PyQt6.QtWidgets import (QAbstractItemView,QComboBox,QDialog,QHBoxLayout,QHeaderView,
+from PySide6.QtCore import QThread,QTimer,Qt,Signal
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import (QAbstractItemView,QComboBox,QDialog,QHBoxLayout,QHeaderView,
     QLabel,QProgressBar,QPushButton,QTableWidget,QTableWidgetItem,QTabWidget,QVBoxLayout)
 
 from common.db_objects import DBObject
@@ -45,7 +45,7 @@ class _ObjectListWorker(QThread):
 
 
 class ObjectListDialog(QDialog):
-    shutdown_ready=pyqtSignal()
+    shutdown_ready=Signal()
 
     def __init__(self,profile,parent=None):
         super().__init__(parent)

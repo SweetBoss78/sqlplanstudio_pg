@@ -3,8 +3,8 @@
 from datetime import datetime
 import re
 
-from PyQt6.QtCore import QDate, Qt
-from PyQt6.QtWidgets import (QDateEdit, QDialog, QHBoxLayout, QLabel, QListWidget,
+from PySide6.QtCore import QDate, Qt
+from PySide6.QtWidgets import (QDateEdit, QDialog, QHBoxLayout, QLabel, QListWidget,
                             QPlainTextEdit, QPushButton, QSplitter, QVBoxLayout)
 
 from common.ui_fonts import apply_code_font

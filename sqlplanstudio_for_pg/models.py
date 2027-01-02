@@ -102,6 +102,8 @@ class PlanNode:
     join_rm_ratio: float | None = None
     rows_x_loops_ratio_max: float | None = None
     loops_ratio_max: float | None = None
+    # Gather 아래에서 여러 프로세스가 동시에 실행한 노드. loops를 곱한 시간은 프로세스 합계다.
+    parallel_loops: bool = False
 
     @property
     def start_line(self) -> int:

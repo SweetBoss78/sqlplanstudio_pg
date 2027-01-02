@@ -2,9 +2,9 @@
 
 from collections import defaultdict
 
-from PyQt6.QtCore import QRectF, Qt, QUrl
-from PyQt6.QtGui import QColor, QFontMetricsF, QPainter, QPen, QTextCursor
-from PyQt6.QtWidgets import QTextBrowser
+from PySide6.QtCore import QRectF, Qt, QUrl
+from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPen, QTextCursor
+from PySide6.QtWidgets import QTextBrowser
 
 from common.ui_fonts import font_for_role
 from common.ui_theme import theme_color

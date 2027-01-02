@@ -1,6 +1,6 @@
 """Temporary large workspace for a report field or comparison, without copies."""
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QDialog,QSizePolicy,QVBoxLayout
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QDialog,QSizePolicy,QVBoxLayout
 
 from .icons import DialogFooter
 from .i18n import action

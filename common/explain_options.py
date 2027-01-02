@@ -82,7 +82,7 @@ def explain_prefix(mode, settings, server_version=None):
 def statement_options(sql):
     """Describe a recorded EXPLAIN using its AST, without copying SQL text."""
     try:
-        from pglast import ast, parse_sql
+        from common.sql_parser import ast, parse_sql
         statements = parse_sql(sql)
         if len(statements) != 1 or not isinstance(statements[0].stmt, ast.ExplainStmt):
             return ''

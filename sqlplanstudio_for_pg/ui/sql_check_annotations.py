@@ -2,9 +2,9 @@
 
 from html import escape
 
-from PyQt6.QtCore import QEvent, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QDesktopServices, QIcon, QTextCursor, QTextFormat
-from PyQt6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLabel, QSizePolicy, QSplitter, QTabBar, QTextBrowser, QTextEdit, QToolTip, QVBoxLayout
+from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QTextCursor, QTextFormat
+from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLabel, QSizePolicy, QSplitter, QTabBar, QTextBrowser, QTextEdit, QToolTip, QVBoxLayout
 
 from common.ui_theme import on_theme_changed, theme_color, themed_style
 from common.ui_icons import svg_icon
@@ -18,7 +18,7 @@ from common.ui_fonts import font_manager, set_font_role
 
 
 class SqlCheckAnnotations(QSplitter):
-    line_requested = pyqtSignal(int)
+    line_requested = Signal(int)
 
     def __init__(self, editor, config, answers, parent=None):
         super().__init__(Qt.Orientation.Vertical, parent)

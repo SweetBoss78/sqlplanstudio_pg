@@ -7,9 +7,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from sqlplanstudio_for_pg.product import PRODUCT_NAME, VERSION
 
-DIST_NAME = f'sqlplanstudio_pg_v{VERSION}'
+DIST_NAME = f'tuningbooster_pg_v{VERSION}'
 ARCHIVE_NAME = DIST_NAME
-SOURCE_URL = 'https://github.com/SweetBoss78/sqlplanstudio_pg'
+SOURCE_URL = 'https://github.com/SweetBoss78/tuningbooster_pg'
 
 
 def windows_version_info():
@@ -18,7 +18,7 @@ def windows_version_info():
         FixedFileInfo, StringFileInfo, StringStruct, StringTable, VarFileInfo, VarStruct, VSVersionInfo)
     numbers = tuple(([int(part) for part in VERSION.split('.')] + [0] * 4)[:4])
     fields = {'CompanyName': 'Sweet Data Story', 'FileDescription': PRODUCT_NAME, 'FileVersion': VERSION,
-              'InternalName': 'SQLPlanStudio', 'OriginalFilename': DIST_NAME + '.exe',
+              'InternalName': 'TuningBooster', 'OriginalFilename': DIST_NAME + '.exe',
               'ProductName': PRODUCT_NAME, 'ProductVersion': VERSION}
     return VSVersionInfo(
         ffi=FixedFileInfo(filevers=numbers, prodvers=numbers),

@@ -1,6 +1,6 @@
 """Editor for explicitly enabled transaction-local execution overrides."""
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import (QCheckBox, QComboBox, QGridLayout, QGroupBox, QLabel, QLineEdit,
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QGridLayout, QGroupBox, QLabel, QLineEdit,
                             QPlainTextEdit, QVBoxLayout, QWidget)
 
 from common.sql_execution_options import OPTIONS, execution_preview, normalize_options

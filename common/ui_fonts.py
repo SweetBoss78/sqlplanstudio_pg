@@ -5,12 +5,13 @@ from .i18n import msg
 from copy import deepcopy
 from pathlib import Path
 
-from PyQt6.QtCore import QByteArray, QChar, QEvent, QObject, QTimer, Qt, pyqtSignal
-from PyQt6.QtGui import QFont, QFontDatabase
-from PyQt6.QtWidgets import QApplication, QHeaderView, QPlainTextEdit, QStatusBar, QTextEdit, QToolButton, QToolTip
+from PySide6.QtCore import QByteArray, QEvent, QObject, QTimer, Qt, Signal
+from PySide6.QtGui import QFont, QFontDatabase
+from PySide6.QtWidgets import QApplication, QHeaderView, QPlainTextEdit, QStatusBar, QTextEdit, QToolButton, QToolTip
 
 from .font_settings import font_families, normalize_fonts
 from .ui_settings import read_ui_settings, update_ui_settings
+from .ui_app_filters import install_app_filter
 from .ui_tooltips import TooltipSizer, is_tooltip
 
 
@@ -54,8 +55,8 @@ def enable_fonts(settings_path, *, locale='en'):
 
 
 class FontManager(QObject):
-    changed = pyqtSignal()
-    save_failed = pyqtSignal()
+    changed = Signal()
+    save_failed = Signal()
 
     def __init__(self, app, settings_path, *, locale='en'):
         super().__init__(app)
@@ -76,7 +77,7 @@ class FontManager(QObject):
         self._code_size_timer.setInterval(500)
         self._code_size_timer.timeout.connect(self._save_code_size)
         app.aboutToQuit.connect(self._flush_code_size)
-        app.installEventFilter(self)
+        install_app_filter(app, self)
 
     def font(self, role='ui'):
         group, size = {
@@ -228,7 +229,6 @@ def apply_system_coding_font(app: QApplication, *, point_size: int = 10) -> None
     font.setFamilies(WINDOWS_CODING_FONT_FAMILIES)
     font.setPointSize(point_size)
     font.setStyleHint(QFont.StyleHint.Monospace)
-    QFontDatabase.addApplicationFallbackFontFamily(QChar.Script.Script_Hangul, "Malgun Gothic")
     app.setFont(font)
 
 

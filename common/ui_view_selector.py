@@ -1,16 +1,18 @@
-"""Two mutually exclusive view choices, distinct from an on/off switch."""
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import QButtonGroup, QHBoxLayout, QPushButton, QWidget
+"""Mutually exclusive view choices, distinct from an on/off switch."""
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QPushButton, QWidget
 
 from .ui_theme import themed_style
 
 
 class ViewSelector(QWidget):
-    """Keep the boolean view binding: False selects the first, True the second."""
+    """Two or more views by index. The boolean binding stays for two views:
+    False selects the first, True the second."""
 
-    toggled = pyqtSignal(bool)
+    toggled = Signal(bool)
+    selected = Signal(int)
 
-    def __init__(self, first: str, second: str, parent=None):
+    def __init__(self, first: str, second: str, *more: str, parent=None):
         super().__init__(parent)
         self.setObjectName('viewSelector')
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -20,7 +22,7 @@ class ViewSelector(QWidget):
         self.group = QButtonGroup(self)
         self.group.setExclusive(True)
         self.buttons = []
-        for index, title in enumerate((first, second)):
+        for index, title in enumerate((first, second, *more)):
             button = QPushButton(title, self)
             button.setObjectName('viewChoice')
             button.setCheckable(True)
@@ -45,6 +47,10 @@ class ViewSelector(QWidget):
     def _choice_changed(self, index: int, checked: bool) -> None:
         if checked:
             self.toggled.emit(index == 1)
+            self.selected.emit(index)
+
+    def setCurrentIndex(self, index: int) -> None:
+        self.buttons[index].setChecked(True)
 
     def isChecked(self) -> bool:
         return self.buttons[1].isChecked()

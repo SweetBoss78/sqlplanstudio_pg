@@ -4,15 +4,15 @@ from .i18n import tr, action as ui_action
 
 from collections.abc import Callable
 
-from PyQt6.QtCore import QSize, QUrl
-from PyQt6.QtGui import QDesktopServices
-from PyQt6.QtWidgets import QMenu, QToolButton, QWidget
+from PySide6.QtCore import QSize, QUrl
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import QMenu, QToolButton, QWidget
 from common.ui_theme import on_theme_changed
 from .mascot_graphics import mascot_icon
 
 
 HELP_LINKS = (
-    (tr('ui.help_menu.about_sql_plan_studio_d0476310'), "https://sweetdatastory.oopy.io/415d0a52-19e4-80dd-b9ba-f61e46ff9b0c"),
+    (tr('ui.help_menu.about_sql_plan_studio_d0476310'), "https://sweetdatastory.oopy.io/447d0a52-19e4-803d-9843-d5940bf98a5e"),
     (tr('ui.help_menu.sql_tuner_for_postgresql_book_a7b6bce0'), "https://sweetdatastory.oopy.io/312d0a52-19e4-8067-a22b-c799b86e0285"),
 )
 

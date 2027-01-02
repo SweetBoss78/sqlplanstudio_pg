@@ -2,8 +2,8 @@
 import re
 from decimal import Decimal
 
-from PyQt6.QtCore import QObject,Qt
-from PyQt6.QtWidgets import QTreeWidgetItem
+from PySide6.QtCore import QObject,Qt
+from PySide6.QtWidgets import QTreeWidgetItem
 
 
 _ARROW_SPACE=36

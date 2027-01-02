@@ -4,11 +4,12 @@ from common.i18n import tr, action as ui_action
 
 from uuid import uuid4
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QStandardItemModel
-from PyQt6.QtWidgets import QComboBox, QDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QScrollArea, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QStandardItemModel
+from PySide6.QtWidgets import QComboBox, QDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QScrollArea, QTabWidget, QVBoxLayout, QWidget
 
 from common.ai_profiles import AI_PROVIDERS, CHOICE_MODELS, DEEP_MODELS, FAST_MODELS, AIProfile, AIProfileCatalog, AIProfileStore, AIProfileStoreError
+from common.ai_model_catalog import CLI_NAMES
 from common.ai_profiles import SUPPORTED_PROVIDERS, models_for_provider
 from common.ui_profile_manager import ProfileManagerDialog
 from common.ui_dialog_footer import DialogFooter
@@ -62,6 +63,7 @@ class AIProfileEditor(QDialog):
         self.cli_settings = CLISettings(profile, self)
         layout.addWidget(self.cli_settings)
         self.execution_input.currentIndexChanged.connect(self._sync_execution)
+        self.cli_settings.tool.currentIndexChanged.connect(self._sync_execution)
         layout.addStretch()
         self._bind_provider('fast')
         self._bind_provider('deep')
@@ -122,7 +124,8 @@ class AIProfileEditor(QDialog):
         self.deep_api_group.setVisible(not is_cli)
         self.cli_settings.setVisible(is_cli)
         if hasattr(self, 'connection_hint'):
-            self.connection_hint.setText(tr('ai.settings.hint.cli' if is_cli else 'ai.settings.hint.api'))
+            service = 'openrouter' if self.cli_settings.tool.currentData() == 'openrouter' else 'cli'
+            self.connection_hint.setText(tr('ai.settings.hint.' + (service if is_cli else 'api')))
 
     @staticmethod
     def _key_input(value, label):
@@ -203,6 +206,7 @@ class AIProfileEditor(QDialog):
             cli_executable=self.cli_settings.path.text().strip(),
             cli_fast_model=self.cli_settings.fast.identifier(),
             cli_deep_model=self.cli_settings.deep.identifier(),
+            cli_api_key=self.cli_settings.api_key.text().strip(),
         )
         try:
             profile.validate(allow_missing_secrets=True)
@@ -219,6 +223,7 @@ class AIProfilesDialog(ProfileManagerDialog):
             store, catalog, title=tr('common.ai_profiles.ai_profiles_9ee4253c', fallback='AI API 관리'), description=tr('common.ai_profiles.double_click_an_ai_profile_to_select_it_fast_dee_0222365b', fallback='사용할 AI API를 더블클릭하세요. Fast/Deep은 GPT, Choice는 Jev로 설정합니다.'),
             editor_factory=lambda profile, parent: AIProfileEditor(profile, parent, allow_cli=allow_cli), details_text=self._profile_details,
             delete_prompt=tr('common.ai_profiles.delete_the_selected_ai_profile_88aeda35', fallback='선택한 AI API 프로필을 삭제하시겠습니까?'), parent=parent,
+            allow_copy=True,
         )
 
     @staticmethod
@@ -226,7 +231,7 @@ class AIProfilesDialog(ProfileManagerDialog):
         if profile is None:
             return tr('common.ai_profiles.no_ai_profiles_found_click_add_to_create_one_0bd3db06', fallback='등록된 AI API가 없습니다. 추가 버튼으로 등록하세요.')
         if profile.execution_mode == 'cli':
-            return (f'CLI · {profile.cli_tool}\nFast: {profile.cli_fast_model}\nDeep: {profile.cli_deep_model}\n'
+            return (f'CLI · {CLI_NAMES[profile.cli_tool]}\nFast: {profile.cli_fast_model}\nDeep: {profile.cli_deep_model}\n'
                     + tr('ai.settings.executable', fallback='Executable') + ': ' + (profile.cli_executable or 'PATH')
                     + '\nJev: ' + profile.choice_model + ' · API Key '
                     + (tr('common.ai_profiles.configured_e848ed6d', fallback='Configured') if profile.choice_api_key

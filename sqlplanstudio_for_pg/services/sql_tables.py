@@ -1,5 +1,4 @@
 """Extract PostgreSQL relation names locally, preserving lexical CTE scopes."""
-import json
 
 
 class SQLTableError(ValueError):
@@ -10,11 +9,11 @@ class SQLTableError(ValueError):
 
 def extract_sql_tables(sql: str) -> list[str]:
     try:
-        from pglast.parser import parse_sql_json
+        from common.sql_parser import parse_tree
     except ImportError as error:
         raise SQLTableError('unavailable') from error
     try:
-        document = json.loads(parse_sql_json(sql))
+        document = parse_tree(sql)
     except Exception as error:
         raise SQLTableError('parse', str(error)[:240]) from error
 

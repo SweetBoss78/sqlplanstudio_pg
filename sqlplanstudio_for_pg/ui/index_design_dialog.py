@@ -4,8 +4,8 @@ from .i18n import tr, action as ui_action
 
 from dataclasses import replace
 
-from PyQt6.QtCore import QTimer, Qt, pyqtSignal
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import QTimer, Qt, Signal
+from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFormLayout,
     QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QRadioButton, QStackedWidget,
     QTabWidget, QVBoxLayout, QWidget,
@@ -20,12 +20,19 @@ from common.ui_ai_progress import show_ai_progress
 from common.ui_ai_preflight import ensure_ai_request
 from common.ui_panels import panel_header
 from ..services.index_design import IndexTarget
-from .index_design_worker import IndexDesignWorker
-from .object_info import ObjectInfoWorker, object_documents
+from ..paths import SETTINGS_PATH
+from ..services.auto_tuning.rule_definitions import INDEX
+from ..services.auto_tuning.settings import load_tuning_settings
+from .index_design_worker import AccessPathWorker, IndexDesignWorker, IndexLookupWorker
+from .object_info import object_documents
+from .stat_usage_access import access_path_text
+
+
+TARGET_PAGE, INDEX_PAGE, ACCESS_PAGE, STRATEGY_PAGE, RESULT_PAGE = range(5)
 
 
 class IndexDesignDialog(QDialog):
-    reference_info_requested = pyqtSignal(str)
+    reference_info_requested = Signal(str)
 
     def __init__(self, ai_profile, db_profile, source, parent=None):
         super().__init__(parent)
@@ -36,6 +43,7 @@ class IndexDesignDialog(QDialog):
         self.target = None
         self.result = None
         self.existing_indexes = None
+        self._object = self._index_table = self.access_paths = None
         self._worker = None
         self._operation = ""
         self._close_pending = False
@@ -54,6 +62,7 @@ class IndexDesignDialog(QDialog):
         layout.addWidget(self.pages, 1)
         self._build_target_page()
         self._build_metadata_page()
+        self._build_access_page()
         self._build_strategy_page()
         self._build_result_page()
         self.status = QLabel()
@@ -121,6 +130,30 @@ class IndexDesignDialog(QDialog):
         self.index_text.setPlaceholderText(tr('ui.index_design_dialog.select_yes_to_read_indexes_using_object_search_r_52309cea'))
         row.addWidget(self.index_text, 1)
 
+    def _build_access_page(self):
+        row = self._page()
+        question = QLabel(tr('ui.index_design_dialog.access_question'))
+        question.setWordWrap(True)
+        row.addWidget(question)
+        self.access_group = QButtonGroup(self)
+        self.access_yes = QRadioButton(tr('ui.index_design_dialog.access_yes'))
+        self.access_no = QRadioButton(tr('ui.index_design_dialog.access_no'))
+        for button in (self.access_yes, self.access_no):
+            self.access_group.addButton(button)
+            button.toggled.connect(self._refresh_controls)
+            row.addWidget(button)
+        self.access_text = QPlainTextEdit()
+        self.access_text.setReadOnly(True)
+        self.access_text.setPlaceholderText(tr('ui.index_design_dialog.access_placeholder'))
+        row.addWidget(self.access_text, 1)
+
+    @staticmethod
+    def _clear_choice(group):
+        group.setExclusive(False)
+        for button in group.buttons():
+            button.setChecked(False)
+        group.setExclusive(True)
+
     def _build_strategy_page(self):
         row = self._page()
         question = QLabel(tr('ui.index_design_dialog.should_index_design_target_this_table_as_the_inn_78534ee6'))
@@ -159,7 +192,7 @@ class IndexDesignDialog(QDialog):
 
     def _set_page(self, page):
         self.pages.setCurrentIndex(page)
-        self.step_label.setText((tr('ui.index_design_dialog.1_confirm_target_table_33106ce8'), tr('ui.index_design_dialog.2_existing_index_permission_9b08ab7c'), tr('ui.index_design_dialog.3_join_strategy_3b5fdad6'), tr('ui.index_design_dialog.4_index_proposal_c77f463e'))[page])
+        self.step_label.setText((tr('ui.index_design_dialog.1_confirm_target_table_33106ce8'), tr('ui.index_design_dialog.2_existing_index_permission_9b08ab7c'), tr('ui.index_design_dialog.3_access_path'), tr('ui.index_design_dialog.3_join_strategy_3b5fdad6'), tr('ui.index_design_dialog.4_index_proposal_c77f463e'))[page])
         self._refresh_controls()
 
     def _refresh_controls(self):
@@ -169,15 +202,17 @@ class IndexDesignDialog(QDialog):
         page = self.pages.currentIndex()
         self.pages.setEnabled(not busy)
         self.back_button.setEnabled(not busy and page > 0)
-        self.next_button.setVisible(page != 3 or self.result is None)
+        self.next_button.setVisible(page != RESULT_PAGE or self.result is None)
         self.next_button.setEnabled(not busy)
-        label = tr('ui.index_design_dialog.confirm_table_16cae195') if page == 0 else ui_action('action.next')
-        if page == 1 and self.lookup_yes.isChecked() and self.existing_indexes is None:
+        label = tr('ui.index_design_dialog.confirm_table_16cae195') if page == TARGET_PAGE else ui_action('action.next')
+        if page == INDEX_PAGE and self.lookup_yes.isChecked() and self.existing_indexes is None:
             label = tr('ui.index_design_dialog.look_up_selected_table_7a14b66a') if self.object_choices.isVisible() else tr('ui.index_design_dialog.read_indexes_8f97ac94')
-        elif page >= 2:
-            label = tr('ui.index_design_dialog.request_design_106572cc') if page == 2 else tr('ui.index_design_dialog.redesign_d4de7d96')
+        elif page == ACCESS_PAGE and self.access_yes.isChecked():
+            label = tr('ui.index_design_dialog.access_read') if self.access_paths is None else tr('ui.index_design_dialog.access_pass') if self.access_paths else label
+        elif page >= STRATEGY_PAGE:
+            label = tr('ui.index_design_dialog.request_design_106572cc') if page == STRATEGY_PAGE else tr('ui.index_design_dialog.redesign_d4de7d96')
         self.next_button.setText(label)
-        self.copy_button.setVisible(page == 3 and self.result is not None)
+        self.copy_button.setVisible(page == RESULT_PAGE and self.result is not None)
         self.copy_button.setEnabled(not busy and self.result is not None and bool(self.result.sql))
         self.close_button.setEnabled(not self._close_pending)
 
@@ -187,9 +222,11 @@ class IndexDesignDialog(QDialog):
             "infer": (tr('ui.index_design_dialog.ai_index_design_identify_target_table_6d08e04a'), ai_target(self.ai_profile, 'fast').model),
             "design": (tr('ui.index_design_dialog.ai_index_design_prepare_proposal_beabdf75'), ai_target(self.ai_profile, 'deep').model),
             "metadata": (tr('ui.index_design_dialog.ai_index_design_read_existing_indexes_a368e1d7'), ""),
+            "access": (tr('ui.index_design_dialog.access_reading'), ""),
         }
         description, model = descriptions[operation]
-        show_ai_progress(worker, description, model=model, parent=self)
+        show_ai_progress(worker, description, model=model, parent=self,
+                         cancel_callback=getattr(worker, 'request_cancel', None))
         worker.finished.connect(self._finished)
         self._refresh_controls()
         worker.start()
@@ -218,13 +255,13 @@ class IndexDesignDialog(QDialog):
         )
         if changed:
             self.existing_indexes = None
+            self._object = self._index_table = self.access_paths = None
             self.index_text.clear()
+            self.access_text.clear()
             self.object_choices.clear()
             self.object_choices.hide()
-            self.lookup_group.setExclusive(False)
-            self.lookup_yes.setChecked(False)
-            self.lookup_no.setChecked(False)
-            self.lookup_group.setExclusive(True)
+            self._clear_choice(self.lookup_group)
+            self._clear_choice(self.access_group)
         db_name = self.db_profile.name if self.db_profile is not None else tr('ui.index_design_dialog.none_selected_select_a_db_profile_before_choosin_64f661b4')
         self.metadata_question.setText(tr('ui.index_design_dialog.target_alias_allow_reading_the_existing_indexes__cc15e2aa', p0=table, p1=alias or '—', p2=db_name))
         return True
@@ -233,32 +270,49 @@ class IndexDesignDialog(QDialog):
         if self.is_busy():
             return
         page = self.pages.currentIndex()
-        if page == 0:
+        if page == TARGET_PAGE:
             if self._confirm_target():
                 self.status.clear()
-                self._set_page(1)
-        elif page == 1:
+                self._set_page(INDEX_PAGE)
+        elif page == INDEX_PAGE:
             if not self.lookup_yes.isChecked() and not self.lookup_no.isChecked():
                 self.status.setText(tr('ui.index_design_dialog.choose_yes_or_no_for_db_lookup_00e6b600'))
             elif self.lookup_yes.isChecked() and self.existing_indexes is None:
                 self._lookup_indexes()
-            elif self.target.join_query:
+            elif self.lookup_yes.isChecked():
                 self.status.clear()
-                self._set_page(2)
+                self._set_page(ACCESS_PAGE)
             else:
-                self._design("auto")
-        elif page == 2:
+                self._after_lookups()
+        elif page == ACCESS_PAGE:
+            if not self.access_yes.isChecked() and not self.access_no.isChecked():
+                self.status.setText(tr('ui.index_design_dialog.access_choose'))
+            elif self.access_yes.isChecked() and self.access_paths is None:
+                self.status.setText(tr('ui.index_design_dialog.access_reading'))
+                self._start_worker(AccessPathWorker(self.db_profile, self._object, self), "access")
+            else:
+                self._after_lookups()
+        elif page == STRATEGY_PAGE:
             self._design(next(key for key, button in self.strategies.items() if button.isChecked()))
         else:
             self._design(self._strategy)
 
+    def _after_lookups(self):
+        if self.target.join_query:
+            self.status.clear()
+            self._set_page(STRATEGY_PAGE)
+        else:
+            self._design("auto")
+
     def _back(self):
         page = self.pages.currentIndex()
         self.status.clear()
-        if page == 3:
-            self._set_page(2 if self.target.join_query else 1)
+        if page == RESULT_PAGE and self.target.join_query:
+            self._set_page(STRATEGY_PAGE)
+        elif page >= STRATEGY_PAGE:
+            self._set_page(ACCESS_PAGE if self.lookup_yes.isChecked() else INDEX_PAGE)
         else:
-            self._set_page(max(0, page - 1))
+            self._set_page(max(TARGET_PAGE, page - 1))
 
     def _lookup_indexes(self):
         if self.db_profile is None:
@@ -267,7 +321,7 @@ class IndexDesignDialog(QDialog):
         schema, name = parse_object_identifier(self.target.table)
         selected = self.object_choices.currentData() if self.object_choices.isVisible() else None
         self.status.setText(tr('ui.index_design_dialog.reading_existing_indexes_read_only_object_search_04e0beaf'))
-        self._start_worker(ObjectInfoWorker(self.db_profile, schema, name, selected, self, section_names=("Index",)), "metadata")
+        self._start_worker(IndexLookupWorker(self.db_profile, schema, name, selected, self, section_names=("Index",)), "metadata")
 
     def _design(self, strategy):
         if not ensure_ai_request(self.ai_profile, 'deep', self):
@@ -276,10 +330,14 @@ class IndexDesignDialog(QDialog):
         self.result = None
         self.sql_output.clear()
         self.result_tabs.setCurrentIndex(0)
-        self._set_page(3)
+        self._set_page(RESULT_PAGE)
         self.status.setText(tr('ui.index_design_dialog.preparing_index_proposal_deep_model_f9e8de7d', p0=ai_target(self.ai_profile, 'deep').model))
-        indexes = self.existing_indexes if self.lookup_yes.isChecked() else None
-        self._start_worker(IndexDesignWorker(self.ai_profile, self.source, self, target=self.target, indexes=indexes, strategy=strategy), "design")
+        looked_up = self.lookup_yes.isChecked()
+        indexes = self.existing_indexes if looked_up else None
+        rules = tuple(rule for rule in load_tuning_settings(SETTINGS_PATH).rules if rule.enabled and rule.group == INDEX)
+        self._start_worker(IndexDesignWorker(self.ai_profile, self.source, self, target=self.target, indexes=indexes, strategy=strategy,
+                                             index_table=self._index_table if looked_up else None, rules=rules,
+                                             access_paths=self.access_paths if looked_up and self.access_yes.isChecked() else None), "design")
 
     def _finished(self):
         worker = self._worker
@@ -295,7 +353,7 @@ class IndexDesignDialog(QDialog):
             self._refresh_controls()
             return
         if worker.error:
-            self.status.setText(worker.error + (tr('ui.index_design_dialog.you_can_enter_the_table_manually_to_continue_b17c1fb6') if operation == "infer" else ""))
+            self.status.setText(worker.error + (tr('ui.index_design_dialog.you_can_enter_the_table_manually_to_continue_b17c1fb6') if operation == "infer" else " " + tr('ui.index_design_dialog.access_failed') if operation == "access" else ""))
             self._refresh_controls()
             return
         if operation == "infer":
@@ -317,6 +375,10 @@ class IndexDesignDialog(QDialog):
             self.status.setText(tr('ui.index_design_dialog.review_the_inferred_table_if_incorrect_or_empty__37d789eb'))
         elif operation == "metadata":
             self._metadata_finished(worker)
+        elif operation == "access":
+            self.access_paths = access_path_text(worker.result)
+            self.access_text.setPlainText(self.access_paths)
+            self.status.setText(tr('ui.index_design_dialog.access_ready' if self.access_paths else 'ui.index_design_dialog.access_empty'))
         else:
             self.result = worker.result
             self.sql_output.setPlainText(self.result.sql or tr('ui.index_design_dialog.no_new_index_proposed_see_html_preview_for_the_r_05c7cecc'))
@@ -327,6 +389,7 @@ class IndexDesignDialog(QDialog):
     def _metadata_finished(self, worker):
         if worker.info is not None:
             self.target = replace(self.target, table=worker.info.table_name)
+            self._object, self._index_table = worker.info.selected, worker.table
             self.table_input.setText(self.target.table)
             text, _markdown = object_documents(worker.info)
             self.existing_indexes = tr('ui.index_design_dialog.target_table_e6d44e25', p0=worker.info.table_name) + text
@@ -341,7 +404,7 @@ class IndexDesignDialog(QDialog):
             self.status.setText(tr('ui.index_design_dialog.the_target_table_was_not_found_edit_the_target_o_1211d626'))
         elif len(objects) == 1:
             selected = objects[0]
-            self._start_worker(ObjectInfoWorker(self.db_profile, selected.schema, selected.name, selected, self, section_names=("Index",)), "metadata")
+            self._start_worker(IndexLookupWorker(self.db_profile, selected.schema, selected.name, selected, self, section_names=("Index",)), "metadata")
         else:
             self.object_choices.clear()
             for obj in objects:
@@ -357,6 +420,8 @@ class IndexDesignDialog(QDialog):
     def done(self, result):
         if self.is_busy():
             self._close_pending = True
+            if self._operation == "access":
+                self._worker.request_cancel()
             self.status.setText(tr('ui.index_design_dialog.this_dialog_will_close_after_the_current_request_d2c78fde'))
             self._refresh_controls()
             return

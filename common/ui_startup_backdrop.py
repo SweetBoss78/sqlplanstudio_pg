@@ -1,6 +1,6 @@
 """Frozen, gently blurred main-window backdrop for the startup card."""
-from PyQt6.QtCore import QEvent, Qt
-from PyQt6.QtWidgets import QGraphicsBlurEffect, QLabel, QWidget
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtWidgets import QGraphicsBlurEffect, QLabel, QWidget
 
 
 class StartupBackdrop(QWidget):

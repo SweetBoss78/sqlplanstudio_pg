@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, NamedTuple
 
-from pglast import ast, enums
+from common.sql_parser import ast, enums
 
 # 서브쿼리 출력 컬럼에 건 조건이 안쪽 테이블까지 닿는 정도
 DIRECT, FILTER, SEALED = 0, 1, 2     # 조인·값 모두 닿음 / 값 조건만 닿음 / 닿지 않음

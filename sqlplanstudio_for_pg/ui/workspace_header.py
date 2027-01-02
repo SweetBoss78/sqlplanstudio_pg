@@ -1,7 +1,7 @@
 """Shared navigation/settings header with a centered flat metric panel."""
-from PyQt6.QtCore import QEvent,QSize,Qt,QTimer
+from PySide6.QtCore import QEvent,QSize,Qt,QTimer
 from decimal import Decimal,InvalidOperation
-from PyQt6.QtWidgets import QFrame,QGridLayout,QHBoxLayout,QLabel
+from PySide6.QtWidgets import QFrame,QGridLayout,QHBoxLayout,QLabel
 
 from common.ui_fonts import set_font_role
 from common.ui_icons import TABLER_DIR,svg_icon

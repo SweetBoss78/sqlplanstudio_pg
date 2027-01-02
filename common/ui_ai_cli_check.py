@@ -1,16 +1,17 @@
 """Background workers and redacted, translated CLI check summaries."""
 import threading
-from PyQt6.QtCore import QThread, pyqtSignal
+from PySide6.QtCore import QThread, Signal
 from .ai_cli_check import CLICheckResult, check_cli
 from .i18n import tr
 
 
 class CLICheckWorker(QThread):
-    phase_changed = pyqtSignal(str)
+    phase_changed = Signal(str)
 
-    def __init__(self, tool, path, model='', parent=None):
+    def __init__(self, tool, path, model='', parent=None, *, api_key=''):
         super().__init__(parent)
         self.tool, self.path, self.model = tool, path, model
+        self._api_key = api_key
         self._cancel = threading.Event()
         self.result = None
 
@@ -19,7 +20,7 @@ class CLICheckWorker(QThread):
 
     def run(self):
         try:
-            self.result = check_cli(self.tool, self.path, model=self.model,
+            self.result = check_cli(self.tool, self.path, api_key=self._api_key, model=self.model,
                                     cancellation=self._cancel, progress=self.phase_changed.emit)
         except Exception:
             # Do not leak CLI output or authentication details in Qt tracebacks.

@@ -4,9 +4,9 @@ from common.i18n import tr, action as ui_action
 
 from uuid import uuid4
 
-from PyQt6.QtCore import Qt, QThread, QRegularExpression
-from PyQt6.QtGui import QColor, QIcon, QPainter, QPixmap, QRegularExpressionValidator
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import Qt, QThread, QRegularExpression
+from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap, QRegularExpressionValidator
+from PySide6.QtWidgets import (
     QColorDialog, QComboBox, QDialog, QFormLayout, QLabel,
     QLineEdit, QMessageBox, QPushButton, QVBoxLayout,
 )

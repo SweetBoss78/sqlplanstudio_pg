@@ -5,7 +5,7 @@ from datetime import datetime
 from threading import Event, Lock
 from time import monotonic
 
-from PyQt6.QtCore import QThread, pyqtSignal
+from PySide6.QtCore import QThread, Signal
 from .execution_temp import observe_temp
 
 
@@ -16,9 +16,9 @@ FROM pg_catalog.pg_stat_activity WHERE pid = %s AND backend_start = %s
 
 
 class ExecutionMonitorWorker(QThread):
-    snapshot = pyqtSignal(object)
-    temp_snapshot = pyqtSignal(object)
-    refresh_started = pyqtSignal(str)
+    snapshot = Signal(object)
+    temp_snapshot = Signal(object)
+    refresh_started = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -105,7 +105,7 @@ class ExecutionMonitorWorker(QThread):
                             connection = await psycopg.AsyncConnection.connect(
                                 **target['profile'].connection_parameters(), autocommit=True,
                                 connect_timeout=5, row_factory=dict_row,
-                                application_name='SQLPlanStudio Monitor',
+                                application_name='Tuning Booster Monitor',
                                 options='-c default_transaction_read_only=on -c statement_timeout=2000')
                     data = {'token': token, 'updated': datetime.now().astimezone(), 'tab': tab}
                     async with connection.cursor() as cursor:

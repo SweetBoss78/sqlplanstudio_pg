@@ -3,9 +3,9 @@
 import math
 import random
 
-from PyQt6.QtCore import QRectF, Qt, QTimer
-from PyQt6.QtGui import QColor, QPainter
-from PyQt6.QtWidgets import QWidget
+from PySide6.QtCore import QRectF, Qt, QTimer
+from PySide6.QtGui import QColor, QPainter
+from PySide6.QtWidgets import QWidget
 
 from common.ui_theme import theme_color, on_theme_changed
 from .mascot_graphics import mascot_pixmap

@@ -1,6 +1,7 @@
 """Profile-aware Fast/Deep dispatch. Jev Choice keeps its separate API path."""
 from dataclasses import dataclass
 
+from .ai_model_catalog import CLI_NAMES
 from .ai_text import AITextError, request_ai_text, require_api_key
 from .i18n import output_language, tr
 
@@ -24,7 +25,7 @@ def ai_target(profile, mode='fast'):
         provider = getattr(profile, 'cli_tool', '')
         model = getattr(profile, 'cli_'+mode+'_model', '')
         executable = getattr(profile, 'cli_executable', '')
-        if (provider not in ('codex', 'claude') or not isinstance(executable, str)
+        if (provider not in CLI_NAMES or not isinstance(executable, str)
                 or any(ord(c)<32 for c in executable)):
             raise AITextError(tr('ai.settings.invalid_execution'))
     elif execution == 'api':
@@ -45,6 +46,8 @@ def require_ai_request(profile, mode='fast'):
     target = ai_target(profile, mode)
     if target.execution_mode == 'api':
         require_api_key(getattr(profile, mode+'_api_key', None), mode.title()+' AI')
+    elif target.provider == 'openrouter':
+        require_api_key(getattr(profile, 'cli_api_key', None), 'OpenRouter')
     return target
 
 
@@ -53,7 +56,7 @@ def ai_mode_labels(profile):
     labels = []
     for mode in ('fast', 'deep'):
         target = ai_target(profile, mode)
-        provider = {'codex': 'Codex CLI', 'claude': 'Claude Code'}.get(target.provider, target.provider)
+        provider = CLI_NAMES.get(target.provider, target.provider)
         labels.append(f'{mode.title()} · {provider} · {target.model}')
     return labels
 
@@ -100,6 +103,7 @@ def request_profile_text(profile, *, mode='fast', localize=True, **request):
     from .cli_process import CLIProcessError
     try:
         return request_cli_json(tool=target.provider, executable=target.executable,
+                                api_key=getattr(profile, 'cli_api_key', ''),
                                 model=target.model, **request)
     except CLIProcessError as error:
         raise AITextError(tr('ai.cli_check.error.'+str(error))) from None

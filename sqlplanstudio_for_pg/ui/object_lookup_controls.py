@@ -1,6 +1,6 @@
 """Shared compact object search controls for SQL and report headers."""
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QHBoxLayout,QLabel,QLineEdit,QPushButton,QSizePolicy,QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QHBoxLayout,QLabel,QLineEdit,QPushButton,QSizePolicy,QWidget
 
 from common.ui_theme import themed_style
 from .i18n import tr

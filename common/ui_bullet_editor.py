@@ -4,9 +4,9 @@ from common.i18n import tr, action as ui_action
 
 from weakref import WeakSet, ref
 
-from PyQt6.QtCore import QEvent, Qt, QTimer
-from PyQt6.QtGui import QKeyEvent, QTextBlockFormat, QTextCursor, QTextDocument, QTextListFormat, QTextOption
-from PyQt6.QtWidgets import QTextEdit
+from PySide6.QtCore import QEvent, Qt, QTimer
+from PySide6.QtGui import QKeyEvent, QTextBlockFormat, QTextCursor, QTextDocument, QTextListFormat, QTextOption
+from PySide6.QtWidgets import QTextEdit
 from .ui_fonts import font_manager
 
 

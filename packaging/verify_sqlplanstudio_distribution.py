@@ -37,7 +37,8 @@ def main():
     base = DIST / '_internal'
     required = ['sqlplanstudio_for_pg/resources/sample_queries.xml',
                 'sqlplanstudio_for_pg/resources/sql_check_list_setting.json',
-                'sqlplanstudio_for_pg/resources/basicinfoinput.json', 'common/themes.json']
+                'sqlplanstudio_for_pg/resources/basicinfoinput.json', 'common/themes.json',
+                'postgast/pg_query.dll', 'postgast/pg_query.desc']
     for name in required:
         if not (base / name).is_file():
             raise RuntimeError('Required distribution resource missing: ' + name)
@@ -54,7 +55,7 @@ def main():
         raise RuntimeError(f'Private data found in {len(private)} place(s); the ZIP was not created.')
     print(f'Privacy check passed: {checked} private values not found.')
     (DIST / 'README.txt').write_text(
-        'SQL Plan Studio for PostgreSQL\n\n'
+        'Tuning Booster for PostgreSQL\n\n'
         'Extract the entire folder, then run ' + EXECUTABLE.name + '. Do not move the EXE alone.\n'
         'Python installation is not required. This package is for Windows x64.\n'
         'Document previews use native Qt widgets; Qt WebEngine is not included.\n\n'

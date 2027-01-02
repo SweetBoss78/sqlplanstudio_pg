@@ -24,7 +24,8 @@ def _value(value) -> str:
 def append_execution_log(*, started_at: datetime, finished_at: datetime,
                          profile: PostgreSQLProfile, operation: str, sql: str,
                          elapsed: float, plan: str = '', error: str = '',
-                         cancelled: bool = False, execution_context=None) -> Path:
+                         cancelled: bool = False, execution_context=None,
+                         ai_tuning: str = '') -> Path:
     """Only explicit connection fields are logged; result rows are not accepted."""
     path = LOG_DIRECTORY / f'{started_at:%Y%m%d}.md'
     status = 'Cancelled' if cancelled else 'Error' if error else 'Completed'
@@ -45,6 +46,8 @@ def append_execution_log(*, started_at: datetime, finished_at: datetime,
         f'- Elapsed (Sec): {elapsed:.3f}\n',
         '\n### SQL\n\n', _code_block(sql, 'sql'),
     ]
+    if ai_tuning:
+        lines.insert(-2, f'- AI Tuning: {_value(ai_tuning)}\n')
     if operation in ('Analyze', 'Plan', 'Generic Plan', 'Execute'):
         from common.explain_options import statement_options
         options = statement_options(sql)

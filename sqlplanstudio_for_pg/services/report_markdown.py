@@ -15,9 +15,15 @@ def _inline(text: str) -> str:
     return re.sub(r"([\\`*_\[\]#])", r"\\\1", text)
 
 
+def _bullet(text: str) -> str:
+    """A leading "1." or "-" is text here, not the start of a nested list."""
+    text = re.sub(r"^(\d+)([.)])(?=\s|$)", r"\1\\\2", _inline(text.strip()))
+    return re.sub(r"^(-{3,}|[-+](?=\s|$))", r"\\\1", text)
+
+
 def _bullets(items: tuple[tuple[str, int], ...], *, locale=None) -> str:
     lines = [
-        f"{'    ' * (max(1, indent) - 1)}- {_inline(text)}"
+        f"{'    ' * (max(1, indent) - 1)}- {_bullet(text)}"
         for text, indent in items if text.strip()
     ]
     return "\n".join(lines) if lines else '- ' + text('none', locale=locale)
@@ -36,6 +42,8 @@ def build_report_markdown(
     causes: tuple[tuple[str, int], ...], improvements: tuple[tuple[str, int], ...],
     before_sql: str, before_plan: str, after_sql: str, after_plan: str, reference_info: str,
     rationale: tuple[tuple[str, int], ...] = (),
+    ai_tuning: tuple[tuple[str, int], ...] = (),
+    result_check: tuple[tuple[str, int], ...] = (),
     locale: str | None = None,
 ) -> str:
     def title(key):
@@ -60,4 +68,9 @@ def build_report_markdown(
         '### 4-2. ' + title('plan'), _code(after_plan, "text"),
         "---", '## 5. ' + title('reference'), _code(reference_info, "text"),
     )
+    number = 6
+    for key, items in (('result_check', result_check), ('ai_tuning', ai_tuning)):
+        if any(item.strip() for item, _indent in items):
+            sections += ("---", f'## {number}. ' + title(key), _bullets(items, locale=locale))
+            number += 1
     return "\n\n".join(sections) + "\n"

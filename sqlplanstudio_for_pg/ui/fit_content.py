@@ -1,6 +1,6 @@
 """Size item views to their content, up to what the surrounding page can show at once."""
-from PyQt6.QtCore import QEvent, QObject, QPoint, QTimer, Qt
-from PyQt6.QtWidgets import QAbstractItemView, QApplication, QScrollArea, QTableView
+from PySide6.QtCore import QEvent, QObject, QPoint, QTimer, Qt
+from PySide6.QtWidgets import QAbstractItemView, QApplication, QScrollArea, QTableView
 
 _EMPTY_ROW_HEIGHT = 32
 

@@ -1,8 +1,8 @@
-"""Cancelable AI worker lifecycle shared by SQL Plan Studio tasks."""
+"""Cancelable AI worker lifecycle shared by Tuning Booster tasks."""
 import socket
 import threading
 
-from PyQt6.QtCore import QThread
+from PySide6.QtCore import QThread
 
 
 class AIRequestWorker(QThread):

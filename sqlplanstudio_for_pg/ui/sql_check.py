@@ -5,11 +5,11 @@ from .i18n import tr, action as ui_action
 from collections import Counter
 from html import escape
 
-from PyQt6.QtCore import Qt, QSize, QTimer, QUrl, pyqtSignal
-from PyQt6.QtGui import QColor, QPainter
+from PySide6.QtCore import Qt, QSize, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor, QPainter
 from common.ai_dispatch import ai_mode_labels
 from common.ui_theme import theme_color, themed_style, on_theme_changed
-from PyQt6.QtWidgets import QAbstractItemView, QButtonGroup, QDialog, QFrame, QHeaderView, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QScrollArea, QToolButton, QTreeWidget, QTreeWidgetItem, QTextBrowser, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QAbstractItemView, QButtonGroup, QDialog, QFrame, QHeaderView, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QScrollArea, QToolButton, QTreeWidget, QTreeWidgetItem, QTextBrowser, QVBoxLayout, QWidget
 
 from common.ai_text import AITextError
 from common.ui_ai_worker import AIRequestWorker
@@ -32,8 +32,8 @@ from .plan_input import LineNumberEditor
 from .sql_check_workspace import CheckerSqlWorkspace
 from .sql_check_snapshot_browser import CheckSnapshotBrowser
 from .sql_check_initial_labels import initial_model_label, initial_confidence_hint, initial_verdict_label
-from PyQt6.QtWidgets import QMenu, QStyle, QStyleOptionViewItem, QStyledItemDelegate, QSplitter
-from PyQt6.QtWidgets import QSizePolicy
+from PySide6.QtWidgets import QMenu, QStyle, QStyleOptionViewItem, QStyledItemDelegate, QSplitter
+from PySide6.QtWidgets import QSizePolicy
 
 
 class VerdictDelegate(QStyledItemDelegate):
@@ -71,7 +71,7 @@ class VerdictDelegate(QStyledItemDelegate):
 CHECKER_SOURCE_URL = 'https://app.notion.com/p/sweet-data-story/SQL-CHECKER-404d0a5219e48012b733c147dfb57fc8'
 
 class SqlCheckWorker(AIRequestWorker):
-    progress_changed = pyqtSignal(str)
+    progress_changed = Signal(str)
 
     def __init__(self, profile, sql, config, parent=None, *, object_information="", method='jev'):
         super().__init__(parent)
@@ -99,9 +99,9 @@ class SqlCheckWorker(AIRequestWorker):
 
 
 class SqlCheckDialog(QDialog):
-    review_mode_changed = pyqtSignal(bool)
-    main_sql_line_requested = pyqtSignal(int)
-    apply_sql_requested = pyqtSignal(str)
+    review_mode_changed = Signal(bool)
+    main_sql_line_requested = Signal(int)
+    apply_sql_requested = Signal(str)
 
     def __init__(self, sql, config, result, font, parent=None, *, object_information="",
                  profile=None, metadata_report=None):
@@ -143,7 +143,7 @@ class SqlCheckDialog(QDialog):
         intro_layout.setContentsMargins(12, 10, 12, 10)
         intro_layout.setSpacing(6)
         title_row = QHBoxLayout()
-        title = QLabel('AI SQL Checker')
+        title = QLabel(tr('ui.plan_input.ai_sql_check_0540c9be'))
         title.setProperty('sectionTitle', True)
         title_row.addWidget(title)
         title_row.addStretch()
@@ -424,7 +424,7 @@ class SqlCheckDialog(QDialog):
             return
         modes = ai_mode_labels(self._profile)
         selected, accepted = QInputDialog.getItem(
-            self, 'AI SQL Checker', tr('checker.select_analysis_mode'), modes, 0, False)
+            self, tr('ui.plan_input.ai_sql_check_0540c9be'), tr('checker.select_analysis_mode'), modes, 0, False)
         if accepted:
             self._start_batch(selected == modes[1])
 
@@ -563,7 +563,7 @@ class SqlCheckDialog(QDialog):
         if self._explanation_worker is not None or self._batch_active or self.workspace.busy:
             return
         if not review and not self.can_restore():
-            QMessageBox.information(self, 'AI SQL Checker', tr('checker.wait_main_task'))
+            QMessageBox.information(self, tr('ui.plan_input.ai_sql_check_0540c9be'), tr('checker.wait_main_task'))
             return
         if review:
             self._full_geometry = self.saveGeometry()
@@ -592,7 +592,7 @@ class SqlCheckDialog(QDialog):
         for widget in self._intro_widgets:
             widget.setVisible(not review)
         self.results_tabs.setVisible(not review)
-        self.setWindowTitle('AI SQL Checker — ' + tr('checker.workspace.title') if review
+        self.setWindowTitle(tr('ui.plan_input.ai_sql_check_0540c9be') + ' — ' + tr('checker.workspace.title') if review
                             else tr('ui.sql_check.ai_sql_check_sql_reminder_cefbe7cc'))
         self.showNormal()
         geometry = self._review_geometry if review else self._full_geometry
@@ -761,7 +761,7 @@ class SqlCheckDialog(QDialog):
         completed = [item for item in items if (item['id'], deep) in self._completed_modes]
         if completed:
             question = QMessageBox(self)
-            question.setWindowTitle('AI SQL Checker')
+            question.setWindowTitle(tr('ui.plan_input.ai_sql_check_0540c9be'))
             question.setText(tr('checker.batch_existing', p0='Deep' if deep else 'Fast', p1=len(completed)))
             rerun = question.addButton(tr('checker.batch_replace'), QMessageBox.ButtonRole.AcceptRole)
             skip = question.addButton(tr('checker.batch_skip'), QMessageBox.ButtonRole.ActionRole)
@@ -817,7 +817,7 @@ class SqlCheckDialog(QDialog):
             return
         if not batch and any(rule == item['id'] for rule, _ in self._completed_modes):
             response = QMessageBox.question(
-                self, 'AI SQL Checker',
+                self, tr('ui.plan_input.ai_sql_check_0540c9be'),
                 tr('checker.explanation_rerun', p0=item['title'], p1='Deep' if deep else 'Fast'),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No)
@@ -855,7 +855,7 @@ class SqlCheckDialog(QDialog):
         if worker.error or worker.result is None:
             if self._batch_active:
                 retry = QMessageBox.question(
-                    self, 'AI SQL Checker',
+                    self, tr('ui.plan_input.ai_sql_check_0540c9be'),
                     tr('checker.batch_retry', p0=worker.item['id'],
                        p1=worker.error or tr('ui.sql_check.no_explanation_was_returned_5e588a1f')),
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,

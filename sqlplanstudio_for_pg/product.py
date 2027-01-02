@@ -1,6 +1,6 @@
 """Public product name; storage and credential identifiers remain stable."""
 
-PRODUCT_NAME = 'SQL Plan Studio for PostgreSQL - Desktop'
-VERSION = '26.12.28'
+PRODUCT_NAME = 'Tuning Booster for PostgreSQL - Desktop'
+VERSION = '27.01.02'
 VERSION_LABEL = f'Ver {VERSION}'
 PRODUCT_TITLE = f'{PRODUCT_NAME} {VERSION_LABEL}'

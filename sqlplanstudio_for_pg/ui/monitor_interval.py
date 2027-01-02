@@ -1,8 +1,8 @@
 """Small native countdown indicator for the execution monitor."""
 
-from PyQt6.QtCore import QRectF, Qt
-from PyQt6.QtGui import QColor, QPainter, QPen
-from PyQt6.QtWidgets import QWidget
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtWidgets import QWidget
 from common.ui_fonts import set_font_role
 from common.ui_theme import theme_color
 

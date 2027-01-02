@@ -1,8 +1,8 @@
 """Side-by-side, line-numbered diff for a proposed SQL rewrite."""
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QColor, QTextCursor, QTextFormat
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSplitter, QTextEdit, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QTextCursor, QTextFormat
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSplitter, QTextEdit, QVBoxLayout, QWidget
 
 from common.sql_highlighter import SqlSyntaxHighlighter
 from common.ui_panels import panel_header
@@ -13,7 +13,7 @@ from .plan_input import LineNumberEditor
 
 
 class SqlRewriteDiff(QWidget):
-    def __init__(self, original: str, rewritten: str, font, parent=None):
+    def __init__(self, original: str, rewritten: str, font, parent=None, *, titles=None):
         super().__init__(parent)
         self.diff = SqlDiff(original, rewritten)
         self._current = -1
@@ -48,7 +48,9 @@ class SqlRewriteDiff(QWidget):
         layout.addWidget(toolbar)
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.setChildrenCollapsible(False)
-        for key, text in (('original_sql_ecca60dd', original), ('rewritten_sql_ff0f7234', rewritten)):
+        titles = titles or (tr('ui.sql_rewrite_dialog.original_sql_ecca60dd'),
+                            tr('ui.sql_rewrite_dialog.rewritten_sql_ff0f7234'))
+        for label, text in zip(titles, (original, rewritten)):
             page = QWidget()
             column = QVBoxLayout(page)
             column.setContentsMargins(0, 0, 0, 0)
@@ -56,7 +58,6 @@ class SqlRewriteDiff(QWidget):
             header = panel_header()
             heading = QHBoxLayout(header)
             heading.setContentsMargins(10, 5, 10, 5)
-            label = tr('ui.sql_rewrite_dialog.' + key)
             heading.addWidget(QLabel(label))
             column.addWidget(header)
             editor = LineNumberEditor()

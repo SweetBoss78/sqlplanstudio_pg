@@ -1,7 +1,7 @@
 """One theme-aware mascot palette and renderer for all application surfaces."""
 
-from PyQt6.QtCore import QSize, Qt
-from PyQt6.QtGui import QColor, QIcon, QPainter, QPixmap
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 
 from common.ui_theme import theme_manager
 from ..mascot import THEME_PALETTES, mascot_pixels

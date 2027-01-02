@@ -2,8 +2,8 @@
 
 import re
 
-from PyQt6.QtCore import QObject, QEvent
-from PyQt6.QtWidgets import QToolTip
+from PySide6.QtCore import QObject, QEvent
+from PySide6.QtWidgets import QToolTip
 
 from .plan_models import NODE_ID_ROLE, OPERATION_COLUMN
 from .top_operations import TOP_OPERATION_COLUMN

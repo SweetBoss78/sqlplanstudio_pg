@@ -2,10 +2,10 @@
 
 from pathlib import Path
 
-from PyQt6.QtCore import QByteArray, QSize, Qt
-from PyQt6.QtGui import QColor, QIcon, QPainter, QPixmap
-from PyQt6.QtSvg import QSvgRenderer
-from PyQt6.QtWidgets import QToolButton
+from PySide6.QtCore import QByteArray, QSize, Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
+from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWidgets import QToolButton
 from .ui_theme import theme_manager, theme_color, themed_style
 
 
@@ -51,7 +51,7 @@ def tabler_icon(name, *, directory=None):
 
 
 def refresh_theme_icons(app):
-    from PyQt6.QtWidgets import QAbstractButton
+    from PySide6.QtWidgets import QAbstractButton
     for widget in app.allWidgets():
         if isinstance(widget, QAbstractButton):
             source = _icon_sources.get(widget.icon().cacheKey())

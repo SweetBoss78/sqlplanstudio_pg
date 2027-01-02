@@ -2,15 +2,15 @@
 
 from .i18n import tr, action as ui_action
 
-from PyQt6.QtCore import QAbstractTableModel, QModelIndex, Qt
-from PyQt6.QtGui import QColor, QKeySequence
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt
+from PySide6.QtGui import QColor, QKeySequence
 from common.ui_theme import theme_color, themed_style
 from common.ui_fonts import apply_code_font
 from common.ui_view_selector import ViewSelector
 from common.ui_panels import configure_result_body
 from common.text_tables import format_text_table
 from common.pg_value_text import query_cell_text
-from PyQt6.QtWidgets import (QApplication, QComboBox, QHeaderView, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QApplication, QComboBox, QHeaderView, QHBoxLayout, QLabel,
                             QPlainTextEdit, QStackedWidget, QTableView, QVBoxLayout, QWidget)
 
 

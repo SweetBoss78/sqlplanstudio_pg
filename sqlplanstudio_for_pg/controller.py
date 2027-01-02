@@ -2,7 +2,7 @@
 
 from enum import StrEnum
 
-from PyQt6.QtCore import QObject, pyqtSignal, pyqtSlot
+from PySide6.QtCore import QObject, Signal, Slot
 
 from .models import AnalysisInput, AnalysisResult
 from .ui.workers import AnalysisWorker
@@ -17,9 +17,9 @@ class AnalysisState(StrEnum):
 
 
 class AnalysisController(QObject):
-    changed = pyqtSignal()
-    shutdown_ready = pyqtSignal()
-    worker_started = pyqtSignal(object)
+    changed = Signal()
+    shutdown_ready = Signal()
+    worker_started = Signal(object)
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -65,7 +65,7 @@ class AnalysisController(QObject):
         self.worker_started.emit(self._worker)
         self._worker.start()
 
-    @pyqtSlot(int, object)
+    @Slot(int, object)
     def _on_success(self, request_id: int, result: AnalysisResult) -> None:
         if self._closing or request_id != self.request_id:
             return
@@ -73,7 +73,7 @@ class AnalysisController(QObject):
         self.state = AnalysisState.SUCCESS
         self.changed.emit()
 
-    @pyqtSlot(int, str)
+    @Slot(int, str)
     def _on_failure(self, request_id: int, message: str) -> None:
         if self._closing or request_id != self.request_id:
             return
@@ -81,7 +81,7 @@ class AnalysisController(QObject):
         self.state = AnalysisState.ERROR
         self.changed.emit()
 
-    @pyqtSlot()
+    @Slot()
     def _on_finished(self) -> None:
         worker = self._worker
         self._worker = None

@@ -4,8 +4,10 @@ import ctypes
 import sys
 import weakref
 
-from PyQt6.QtCore import QEvent, QObject, QTimer, Qt
-from PyQt6.QtWidgets import QWidget
+from PySide6.QtCore import QEvent, QObject, QTimer, Qt
+from PySide6.QtWidgets import QWidget
+
+from .ui_app_filters import install_app_filter
 
 
 class WindowFrameTheme(QObject):
@@ -25,7 +27,7 @@ class WindowFrameTheme(QObject):
             except (OSError, AttributeError):
                 self._set_attribute = None
         if self._set_attribute is not None:
-            app.installEventFilter(self)
+            install_app_filter(app, self)
 
     def apply(self, colors):
         self.colors = colors

@@ -2,9 +2,9 @@
 
 from common.i18n import tr, action as ui_action
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QKeySequence, QTextCursor, QTextListFormat
-from PyQt6.QtWidgets import QMenu
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QKeySequence, QTextCursor, QTextListFormat
+from PySide6.QtWidgets import QMenu
 
 from .ui_bullet_editor import BulletListEditor
 
@@ -198,7 +198,7 @@ class SectionBulletEditor(BulletListEditor):
             block = block.next()
         self.replace_bullet_texts(tuple(texts))
 
-    def replace_section_items(self, heading: str | None, items: tuple[str, ...]) -> None:
+    def replace_section_items(self, heading: str | None, items: tuple[str | tuple[str, int], ...]) -> None:
         sections = {title: [] for title in self._headings}
         current = None
         block = self.document().begin()
@@ -211,7 +211,8 @@ class SectionBulletEditor(BulletListEditor):
                 sections[current].append((block.text(), indent))
             block = block.next()
         if heading is not None:
-            sections[heading] = [(text, 2) for text in items]
+            # An item may carry its own bullet level.
+            sections[heading] = [item if isinstance(item, tuple) else (item, 2) for item in items]
         texts, indents = [], []
         for title in self._headings:
             texts.append(title)

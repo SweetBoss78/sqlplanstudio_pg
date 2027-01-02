@@ -2,16 +2,16 @@
 
 from .i18n import tr, action as ui_action
 
-from PyQt6.QtCore import QThread, pyqtSignal
+from PySide6.QtCore import QThread, Signal
 
 from ..models import AnalysisError, AnalysisInput
 from ..services import analyze_plan
 
 
 class AnalysisWorker(QThread):
-    succeeded = pyqtSignal(int, object)
-    failed = pyqtSignal(int, str)
-    coverage_progress = pyqtSignal(int, int)
+    succeeded = Signal(int, object)
+    failed = Signal(int, str)
+    coverage_progress = Signal(int, int)
 
     def __init__(self, request_id: int, source: AnalysisInput, parent=None, *, index_profile=None) -> None:
         super().__init__(parent)
